@@ -133,6 +133,17 @@ public class StochasticUpdateStrategy extends StrategyExplicit<Double>
 	}
 	
 	@Override
+	public Strategy<Double> restrictTo(BitSet players) throws PrismException
+	{
+		// Decisions do not take account of the players, so only the whole strategy can be taken
+		coalitionsFor(players);
+		if (players.equals(players())) {
+			return this;
+		}
+		throw new PrismNotSupportedException("Taking part of a multi-objective game strategy is not supported");
+	}
+
+	@Override
 	public Object getChoiceAction(int s, int m)
 	{
 		// TODO

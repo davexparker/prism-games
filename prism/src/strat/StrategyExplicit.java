@@ -48,7 +48,7 @@ import prism.PrismNotSupportedException;
 /**
  * Base class for implementations of Strategy associated with an explicit engine model.
  */
-public abstract class StrategyExplicit<Value> extends StrategyWithStates<Value>
+public abstract class StrategyExplicit<Value> extends StrategyWithStates<Value> implements Cloneable
 {
 	// Model associated with the strategy
 	protected NondetModel<Value> model;
@@ -100,6 +100,40 @@ public abstract class StrategyExplicit<Value> extends StrategyWithStates<Value>
 					playerStates.set(s);
 				}
 			}
+		}
+	}
+
+	/**
+	 * {@inheritDoc}
+	 * <br><br>
+	 * For a turn-based game, this is a (shallow) copy of this strategy, sharing its decisions,
+	 * for which the states of the other players are those of players not given.
+	 */
+	@Override
+	public Strategy<Value> restrictTo(BitSet players) throws PrismException
+	{
+		List<BitSet> parts = coalitionsFor(players);
+		if (players.equals(players())) {
+			return this;
+		}
+		StrategyExplicit<Value> part = shallowCopy();
+		part.setPlayers(parts);
+		return part;
+	}
+
+	/**
+	 * Get a shallow copy of this strategy, sharing its data (e.g., for {@link #restrictTo(BitSet)},
+	 * which then calls {@link #setPlayers(List)} on it, which replaces, rather than modifies,
+	 * the stored player information).
+	 */
+	@SuppressWarnings("unchecked")
+	protected StrategyExplicit<Value> shallowCopy()
+	{
+		try {
+			return (StrategyExplicit<Value>) super.clone();
+		} catch (CloneNotSupportedException e) {
+			// Won't happen: this class is Cloneable
+			throw new RuntimeException(e);
 		}
 	}
 

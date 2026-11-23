@@ -37,6 +37,7 @@ import java.util.stream.Collectors;
 import explicit.DistributionOver;
 import prism.Evaluator;
 import prism.ModelType;
+import prism.PrismException;
 import prism.PrismNotSupportedException;
 import simulator.RandomNumberGenerator;
 import strat.StrategyExportOptions.InducedModelMode;
@@ -235,6 +236,43 @@ public interface StrategyInfo<Value>
 	public default List<BitSet> coalitions()
 	{
 		return new ArrayList<>(Collections.singletonList(players()));
+	}
+
+	/**
+	 * Get the coalitions of this strategy (see {@link #coalitions()}) whose union is
+	 * the given set of players, e.g. for taking part of the strategy (see
+	 * {@code Strategy.restrictTo(BitSet)}). Throws an exception if the set is empty, contains
+	 * players that this strategy does not decide for, or splits one of its coalitions.
+	 * @param players The players (0-indexed)
+	 */
+	public default List<BitSet> coalitionsFor(BitSet players) throws PrismException
+	{
+		if (players.isEmpty()) {
+			throw new PrismException("No players given");
+		}
+		BitSet notOurs = (BitSet) players.clone();
+		notOurs.andNot(players());
+		if (!notOurs.isEmpty()) {
+			throw new PrismException("Strategy does not decide for player(s) " + playerIndicesString(notOurs));
+		}
+		List<BitSet> parts = new ArrayList<>();
+		for (BitSet coalition : coalitions()) {
+			if (players.intersects(coalition)) {
+				if (!coalition.stream().allMatch(players::get)) {
+					throw new PrismException("Players " + playerIndicesString(players) + " split the strategy's coalition " + playerIndicesString(coalition));
+				}
+				parts.add(coalition);
+			}
+		}
+		return parts;
+	}
+
+	/**
+	 * Get a string for a set of (0-indexed) players, as 1-indexed players, e.g. "{1,3}".
+	 */
+	public static String playerIndicesString(BitSet players)
+	{
+		return players.stream().mapToObj(p -> Integer.toString(p + 1)).collect(Collectors.joining(",", "{", "}"));
 	}
 
 	/**

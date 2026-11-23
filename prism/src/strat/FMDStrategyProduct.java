@@ -34,6 +34,7 @@ import explicit.SuccessorsIterator;
 import parser.State;
 import prism.PrismException;
 import prism.PrismLog;
+import prism.PrismNotSupportedException;
 
 import java.util.BitSet;
 import java.util.List;
@@ -83,6 +84,21 @@ public class FMDStrategyProduct<Value> extends StrategyExplicit<Value>
 		return strat.coalitions();
 	}
 	
+	@Override
+	public Strategy<Value> restrictTo(BitSet players) throws PrismException
+	{
+		// Restrict the strategy for the product (whose states are owned as in the original model)
+		coalitionsFor(players);
+		if (players.equals(players())) {
+			return this;
+		}
+		Strategy<Value> stratPart = strat.restrictTo(players);
+		if (!(stratPart instanceof MDStrategy)) {
+			throw new PrismNotSupportedException("Taking part of this type of strategy is not supported");
+		}
+		return new FMDStrategyProduct<>(product, (MDStrategy<Value>) stratPart);
+	}
+
 	@Override
 	public Object getChoiceAction(int s, int m)
 	{

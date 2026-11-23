@@ -38,6 +38,7 @@ import prism.ModelType;
 import prism.PlayerInfoOwner;
 import prism.PrismException;
 import prism.PrismLog;
+import prism.PrismNotSupportedException;
 import prism.PrismPrintStreamLog;
 import simulator.RandomNumberGenerator;
 
@@ -264,6 +265,27 @@ public interface Strategy<Value> extends StrategyInfo<Value>
 	public default boolean isProfile()
 	{
 		return numPlayers() >= Math.max(1, getNumModelPlayers());
+	}
+
+	/**
+	 * Get the part of this strategy for some of its players: a strategy that makes the same
+	 * decisions as this one for these players, and whose decision is {@link #OTHER_PLAYER}
+	 * in the states of the others. States owned by no player keep their decisions (so, for a
+	 * partition of the players, they are decided by every part). Memory is unchanged.
+	 * The players must be a union of some of this strategy's coalitions (see {@link #coalitions()}),
+	 * e.g. one coalition of an equilibrium, or the opponents' part of a profile, which become
+	 * the coalitions of the result. The result may share data with this strategy (and is this
+	 * strategy if all of its players are given), so it should be treated as read-only.
+	 * By default, only the latter case is supported.
+	 * @param players The players (0-indexed)
+	 */
+	public default Strategy<Value> restrictTo(BitSet players) throws PrismException
+	{
+		coalitionsFor(players);
+		if (players.equals(players())) {
+			return this;
+		}
+		throw new PrismNotSupportedException("Taking part of this type of strategy is not supported");
 	}
 
 	/**
