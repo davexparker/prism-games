@@ -74,7 +74,7 @@ public class CSGModelChecker extends ProbModelChecker
 	public static final int R_CUMULATIVE = 1;
 	public static final int R_ZERO = 2;
 
-	protected double scaleFactor = getSettings().getDouble(PrismSettings.PRISM_ZS_LP_SCALE_FACTOR);
+	protected double scaleFactor = 1.0;
 
 	// Info about the current coalitions for model checking
 	// (here, there are two, and the first always maximises)
@@ -130,6 +130,10 @@ public class CSGModelChecker extends ProbModelChecker
 	public CSGModelChecker(PrismComponent parent) throws PrismException
 	{
 		super(parent);
+		// Settings may be null, e.g., if created just for model export
+		if (settings != null) {
+			scaleFactor = settings.getDouble(PrismSettings.PRISM_ZS_LP_SCALE_FACTOR);
+		}
 		utilities = new HashMap<BitSet, ArrayList<Double>>();
 		probabilities = new HashMap<BitSet, ArrayList<Distribution<Double>>>();
 		actions = new ArrayList<ArrayList<String>>();
