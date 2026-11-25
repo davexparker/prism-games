@@ -1631,11 +1631,16 @@ public class CSGModelCheckerEquilibria extends CSGModelChecker
 								break;
 							}
 							default: {
+								// The coalitions' choices form one equilibrium (of the game in this state),
+								// so they are changed together, each compared with its own previous choice
+								boolean none = false;
+								boolean differs = false;
 								for (p = 0; p < coalitions.size(); p++) {
-									if (lstrat.get(p).get(0).get(s) == null) {
-										lstrat.get(p).get(0).set(s, sstrat.get(0).get(p));
-									}
-									else if (!lstrat.get(0).get(0).get(s).equals(sstrat.get(0).get(p)) && checkEquilibriumChange(sol, eq, s)) {
+									none = none || lstrat.get(p).get(0).get(s) == null;
+									differs = differs || !sstrat.get(0).get(p).equals(lstrat.get(p).get(0).get(s));
+								}
+								if (none || (differs && checkEquilibriumChange(sol, eq, s))) {
+									for (p = 0; p < coalitions.size(); p++) {
 										lstrat.get(p).get(0).set(s, sstrat.get(0).get(p));
 									}
 								}
