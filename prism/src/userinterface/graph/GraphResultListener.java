@@ -30,9 +30,9 @@ package userinterface.graph;
 
 import org.jfree.data.xy.XYDataItem;
 
+import common.Interval;
 import param.BigRational;
 import parser.Values;
-import prism.Interval;
 import prism.PointList;
 import prism.PrismException;
 import prism.ResultListener;
@@ -104,16 +104,16 @@ public class GraphResultListener implements ResultListener
 				y = ((BigRational) result).doubleValue();
 				graph.addPointToSeries(seriesKey, new XYDataItem(x, y));
 			} else if (result instanceof Interval) {
-				Interval interval = (Interval) result;
-				if (interval.lower instanceof Double) {
-					y = ((Double) interval.lower).doubleValue();
+				Interval<?> interval = (Interval<?>) result;
+				if (interval.getLower() instanceof Double) {
+					y = ((Double) interval.getLower()).doubleValue();
 					graph.addPointToSeries(seriesKey, new XYDataItem(x, y));
-					y = ((Double) interval.upper).doubleValue();
+					y = ((Double) interval.getUpper()).doubleValue();
 					graph.addPointToSeries(seriesKey.next, new XYDataItem(x, y));
-				} else if (result instanceof Integer) {
-					y = ((Integer) interval.lower).intValue();
+				} else if (interval.getLower() instanceof Integer) {
+					y = ((Integer) interval.getLower()).intValue();
 					graph.addPointToSeries(seriesKey, new XYDataItem(x, y));
-					y = ((Integer) interval.upper).intValue();
+					y = ((Integer) interval.getUpper()).intValue();
 					graph.addPointToSeries(seriesKey.next, new XYDataItem(x, y));
 				}
 			} else if (result instanceof PointList) {
