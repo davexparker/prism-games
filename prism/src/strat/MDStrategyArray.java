@@ -66,7 +66,7 @@ public class MDStrategyArray<Value> extends StrategyExplicit<Value> implements M
 			return OTHER_PLAYER;
 		}
 		int c = choices[s];
-		return c >= 0 ? model.getAction(s, c) : Strategy.UNDEFINED;
+		return c >= 0 ? projectDecision(model.getAction(s, c)) : Strategy.UNDEFINED;
 	}
 
 	@Override

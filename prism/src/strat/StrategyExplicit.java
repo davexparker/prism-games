@@ -106,8 +106,25 @@ public abstract class StrategyExplicit<Value> extends StrategyWithStates<Value> 
 	/**
 	 * {@inheritDoc}
 	 * <br><br>
-	 * For a turn-based game, this is a (shallow) copy of this strategy, sharing its decisions,
-	 * for which the states of the other players are those of players not given.
+	 * For a concurrent game, a randomised strategy for several coalitions is correlated:
+	 * its decisions are single distributions over joint actions of all of them.
+	 */
+	@Override
+	public Correlation correlation()
+	{
+		if (isConcurrent() && isRandomised() && coalitions().size() > 1) {
+			return Correlation.CORRELATED;
+		}
+		return Correlation.INDEPENDENT;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 * <br><br>
+	 * This is a (shallow) copy of this strategy, sharing its decisions, for the players given.
+	 * For a turn-based game, the states of the other players are those of players not given.
+	 * For a concurrent game, this is not possible for a correlated strategy (see {@link #correlation()});
+	 * otherwise, decisions (deterministic) are projected onto the players given (see {@link #projectDecision(Object)}).
 	 */
 	@Override
 	public Strategy<Value> restrictTo(BitSet players) throws PrismException
@@ -116,9 +133,34 @@ public abstract class StrategyExplicit<Value> extends StrategyWithStates<Value> 
 		if (players.equals(players())) {
 			return this;
 		}
+		if (isConcurrent() && correlation() == Correlation.CORRELATED) {
+			throw new PrismNotSupportedException("Taking part of a correlated strategy is not supported (its coalitions' choices are not independent)");
+		}
 		StrategyExplicit<Value> part = shallowCopy();
 		part.setPlayers(parts);
 		return part;
+	}
+
+	/**
+	 * Is the model of this strategy a concurrent game (where actions are joint actions of all players)?
+	 */
+	protected boolean isConcurrent()
+	{
+		return model.getModelType().concurrent();
+	}
+
+	/**
+	 * For a concurrent game, project a decision that is an action of the model (a joint action
+	 * of all players) onto the players of this strategy, if it does not decide for all of them
+	 * (see {@link #projectAction(Object)}); otherwise, return it unchanged.
+	 * Subclasses whose decisions are actions of the model should apply this to them.
+	 */
+	protected Object projectDecision(Object decision)
+	{
+		if (players != null && isConcurrent() && players.cardinality() < getNumModelPlayers()) {
+			return projectAction(decision);
+		}
+		return decision;
 	}
 
 	/**
@@ -144,6 +186,32 @@ public abstract class StrategyExplicit<Value> extends StrategyWithStates<Value> 
 	protected boolean isPlayerState(int s)
 	{
 		return playerStates == null || playerStates.get(s);
+	}
+
+	/**
+	 * Get the reason why the choice in state s, with memory m, is undefined, combining those
+	 * of each coalition (see {@link #whyUndefined(int, int, int)}) whose choice is undefined:
+	 * the reason if they all have the same one, or {@link UndefinedReason#ARBITRARY} if not
+	 * (e.g., one coalition's objective is satisfied and another's cannot be, so the choice
+	 * does not matter to any of them). Returns null if no coalition has a reason.
+	 * Strategies with reasons per coalition can use this for {@link #whyUndefined(int, int)}.
+	 */
+	protected UndefinedReason whyUndefinedCombined(int s, int m)
+	{
+		UndefinedReason why = null;
+		int numCoalitions = coalitions().size();
+		for (int c = 0; c < numCoalitions; c++) {
+			UndefinedReason whyC = whyUndefined(s, m, c);
+			if (whyC == null) {
+				continue;
+			}
+			if (why == null) {
+				why = whyC;
+			} else if (why != whyC) {
+				return UndefinedReason.ARBITRARY;
+			}
+		}
+		return why;
 	}
 
 	@Override
