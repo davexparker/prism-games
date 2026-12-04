@@ -1,0 +1,25 @@
+// Numerical queries: <<p2>>Pmax=? becomes <<p1,p3>>Pmin=? under the strategy
+// RESULT: 0.5
+<<p2>>Pmax=? [ F "goal" ];
+// RESULT: 1.0
+<<p2>>Pmin=? [ F "goal" ];
+
+// Bounds: <<p2>>P>=0.5 becomes !(<<p1,p3>>P<0.5) under the strategy
+// RESULT: true
+<<p2>>P>=0.5 [ F "goal" ];
+// RESULT: false
+<<p2>>P>0.5 [ F "goal" ];
+// RESULT: false
+<<p2>>P<=0.5 [ F "goal" ];
+// RESULT: true
+<<p2>>P<=1 [ F "goal" ];
+
+// The other coalition: the induced model is an MDP (for p2)
+// RESULT: 0.5
+<<p1,p3>>Pmin=? [ F "goal" ];
+// RESULT: 1.0
+<<p1,p3>>Pmax=? [ F "goal" ];
+// RESULT: true
+<<p1,p3>>P<=0.5 [ F "goal" ];
+// RESULT: false
+<<p1,p3>>P<0.5 [ F "goal" ];

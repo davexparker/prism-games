@@ -35,7 +35,12 @@ import parser.ast.Expression;
 import parser.ast.ExpressionFilter;
 import parser.ast.ExpressionBinaryOp;
 import parser.ast.ExpressionFunc;
+import parser.ast.ExpressionMultiNash;
+import parser.ast.ExpressionMultiNashProb;
+import parser.ast.ExpressionMultiNashReward;
+import parser.ast.ExpressionProb;
 import parser.ast.ExpressionQuant;
+import parser.ast.ExpressionReward;
 import parser.ast.ExpressionStrategy;
 import parser.ast.ExpressionUnaryOp;
 import parser.ast.PropertiesFile;
@@ -56,6 +61,8 @@ import strat.UndefinedChoicePolicy;
  * the strategy should achieve the optimal value; for a bound, it should be a witness if the
  * property holds and a counterexample if not. For POMDPs, where the model checking result
  * is only an approximation, the strategy's value should be no better than it.
+ * For an equilibria-based property of a concurrent game, the strategy is a profile,
+ * and the sum of its objectives' values under it should be the result.
  */
 public class StrategyTesting
 {
@@ -136,9 +143,6 @@ public class StrategyTesting
 		if (!modelType.nondeterministic() || modelType.realTime()) {
 			return new TestResult(Outcome.SKIPPED, "not applicable for " + modelType + "s");
 		}
-		if (modelType == ModelType.CSG) {
-			return new TestResult(Outcome.UNSUPPORTED, "strategy testing not yet supported for " + modelType + "s");
-		}
 		// Strip any (invisible) default filter, and a "state" filter (the value for a single state)
 		Expression expr = prop.getExpression();
 		if (expr instanceof ExpressionFilter && ((ExpressionFilter) expr).isInvisible()) {
@@ -153,16 +157,27 @@ public class StrategyTesting
 		if (expr instanceof ExpressionFilter) {
 			return new TestResult(Outcome.SKIPPED, "filters other than \"state\" not supported");
 		}
-		if (isMultiObjective(expr)) {
-			return new TestResult(Outcome.SKIPPED, "multi-objective queries not yet supported");
-		}
-		// A single strategy is generated, so the property should have a single top-level operator
-		if (!isSingleOperator(expr)) {
-			return new TestResult(Outcome.SKIPPED, "only properties with a single top-level P/R/... operator supported");
+		// For equilibria of concurrent games, the strategy is a profile,
+		// under which the sum of the objectives' values is checked
+		Expression exprEquilibrium = null;
+		ExpressionMultiNash exprNash = modelType == ModelType.CSG ? getEquilibrium(expr) : null;
+		if (exprNash != null) {
+			exprEquilibrium = sumOfObjectives(exprNash);
+		} else {
+			if (isMultiObjective(expr)) {
+				return new TestResult(Outcome.SKIPPED, "multi-objective queries not yet supported");
+			}
+			// A single strategy is generated, so the property should have a single top-level operator
+			if (!isSingleOperator(expr)) {
+				return new TestResult(Outcome.SKIPPED, "only properties with a single top-level P/R/... operator supported");
+			}
 		}
 		Strategy<?> strat = res.getStrategy();
 		if (strat == null) {
 			return new TestResult(Outcome.SKIPPED, "no strategy generated");
+		}
+		if (exprEquilibrium != null && !strat.isProfile()) {
+			return new TestResult(Outcome.SKIPPED, "the strategy is not a profile (for all players)");
 		}
 		Object resOrig = res.getResult();
 		if (!(resOrig instanceof Double || resOrig instanceof Boolean)) {
@@ -193,6 +208,9 @@ public class StrategyTesting
 			}
 			options.setInitialStates(filterStates);
 			propCheck = new Property(expr, prop.getName(), prop.getComment());
+		}
+		if (exprEquilibrium != null) {
+			propCheck = new Property(exprEquilibrium, prop.getName(), prop.getComment());
 		}
 		// (strategies with ambiguous choices, i.e., several choices with the same action, can't be applied,
 		// nor exported, until they can be disambiguated: this is reported as not supported)
@@ -246,6 +264,46 @@ public class StrategyTesting
 			return new TestResult(Outcome.FAIL, (pomdp ? "strategy better than bound " : "wrong result ") + strUnder);
 		}
 		return new TestResult(Outcome.PASS, "");
+	}
+
+	/**
+	 * Get the equilibria-based property (inside a strategy quantifier), e.g. the
+	 * {@code max=? (P[F t1]+P[F t2])} of {@code <<p1:p2>>max=? (P[F t1]+P[F t2])},
+	 * or null if this is not one.
+	 */
+	private static ExpressionMultiNash getEquilibrium(Expression expr)
+	{
+		if (expr instanceof ExpressionStrategy && ((ExpressionStrategy) expr).getNumOperands() == 1) {
+			Expression exprSub = ((ExpressionStrategy) expr).getOperand(0);
+			if (exprSub instanceof ExpressionMultiNash) {
+				return (ExpressionMultiNash) exprSub;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * For an equilibria-based property, get the sum of its objectives as P/R operators,
+	 * e.g. {@code P=? [F t1] + P=? [F t2]}, to be checked under a strategy profile.
+	 */
+	private static Expression sumOfObjectives(ExpressionMultiNash exprNash) throws PrismException
+	{
+		Expression sum = null;
+		for (ExpressionQuant objective : exprNash.getOperands()) {
+			Expression exprObjective;
+			if (objective instanceof ExpressionMultiNashProb) {
+				exprObjective = new ExpressionProb(((ExpressionMultiNashProb) objective).getExpression().deepCopy(), "=", null);
+			} else if (objective instanceof ExpressionMultiNashReward) {
+				ExpressionReward exprReward = new ExpressionReward(((ExpressionMultiNashReward) objective).getExpression().deepCopy(), "=", null);
+				exprReward.setRewardStructIndex(((ExpressionMultiNashReward) objective).getRewardStructIndex());
+				exprObjective = exprReward;
+			} else {
+				throw new PrismNotSupportedException("objective " + objective + " not supported");
+			}
+			sum = sum == null ? exprObjective : new ExpressionBinaryOp(ExpressionBinaryOp.PLUS, sum, exprObjective);
+		}
+		sum.typeCheck();
+		return sum;
 	}
 
 	/**

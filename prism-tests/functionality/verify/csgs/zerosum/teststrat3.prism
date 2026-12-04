@@ -1,0 +1,49 @@
+// Test for -test:strat for (zero-sum) CSGs with three players,
+// where the strategy is for a coalition (p2) that leaves two other players (p1, p3),
+// so the property is checked on an induced CSG, for the coalition of the other players.
+// State s=0 is matching pennies between p1 and p2 if p3 picks z3:
+// the goal (s=1) is reached if they match, otherwise the sink s=3;
+// if p3 picks w3, the goal is reached whatever p1 and p2 pick.
+// So, under p2's (optimal, uniform) strategy for reaching the goal, p1 and p3 together
+// can reach it with any probability from 0.5 to 1, which distinguishes, for bounds,
+// <<p2>>P>=0.5 [...] (rewritten as !(<<p1,p3>>P<0.5 [...])) from <<p1,p3>>P>=0.5 [...].
+
+csg
+
+player p1 m1 endplayer
+player p2 m2 endplayer
+player p3 m3 endplayer
+
+module m1
+	[x1] s=0 -> true;
+	[y1] s=0 -> true;
+	[d1] s>0 -> true;
+endmodule
+
+module m2
+	[a2] s=0 -> true;
+	[b2] s=0 -> true;
+	[d2] s>0 -> true;
+endmodule
+
+module m3
+	[z3] s=0 -> true;
+	[w3] s=0 -> true;
+	[d3] s>0 -> true;
+endmodule
+
+module game
+	s : [0..3] init 0;
+	[x1,a2,z3] s=0 -> (s'=1);
+	[y1,b2,z3] s=0 -> (s'=1);
+	[x1,b2,z3] s=0 -> (s'=3);
+	[y1,a2,z3] s=0 -> (s'=3);
+	[x1,a2,w3] s=0 -> (s'=1);
+	[y1,b2,w3] s=0 -> (s'=1);
+	[x1,b2,w3] s=0 -> (s'=1);
+	[y1,a2,w3] s=0 -> (s'=1);
+	[d1,d2,d3] s=1 -> (s'=2);
+	[d1,d2,d3] s>=2 -> true;
+endmodule
+
+label "goal" = s=1;
