@@ -1,0 +1,48 @@
+// Test for -exportstrat for (zero-sum) CSGs: induced models where the strategy
+// is undefined in a state in which the other players still have a choice.
+// The strategy is for coalition {p1,p3}; state s=0 is matching pennies between
+// p1 and p2 (p3 has a single action): the goal (s=1) is reached if they match,
+// otherwise the sink s=3. In the goal, the strategy is undefined (satisfied),
+// but p1 and p2 both have two actions, so resolving it (undefined=first, the default)
+// should fix only the coalition's part of the first choice, leaving p2's choices.
+// States s=2 and s=3 have a single joint action.
+
+csg
+
+player p1 m1 endplayer
+player p2 m2 endplayer
+player p3 m3 endplayer
+
+module m1
+	[x1] s=0 -> true;
+	[y1] s=0 -> true;
+	[d1] s>0 -> true;
+	[e1] s=1 -> true;
+endmodule
+
+module m2
+	[a2] s=0 -> true;
+	[b2] s=0 -> true;
+	[d2] s>0 -> true;
+	[e2] s=1 -> true;
+endmodule
+
+module m3
+	[z3] s=0 -> true;
+	[d3] s>0 -> true;
+endmodule
+
+module game
+	s : [0..3] init 0;
+	[x1,a2,z3] s=0 -> (s'=1);
+	[y1,b2,z3] s=0 -> (s'=1);
+	[x1,b2,z3] s=0 -> (s'=3);
+	[y1,a2,z3] s=0 -> (s'=3);
+	[d1,d2,d3] s=1 -> (s'=2);
+	[d1,e2,d3] s=1 -> (s'=3);
+	[e1,d2,d3] s=1 -> (s'=2);
+	[e1,e2,d3] s=1 -> (s'=1);
+	[d1,d2,d3] s>=2 -> true;
+endmodule
+
+label "goal" = s=1;
