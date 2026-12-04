@@ -947,7 +947,7 @@ public class CSGModelCheckerEquilibria extends CSGModelChecker
 	 */
 	public ModelCheckerResult computeBoundedEquilibria(CSG<Double> csg, List<Coalition> coalitions, List<CSGRewards<Double>> rewards, List<ExpressionTemporal> exprs, BitSet[] targets, BitSet[] remain, int[] bounds, int eqType, int crit, boolean min) throws PrismException {
 		if (genStrat) {
-			throw new PrismException("Strategy synthesis for bounded properties is not supported yet");
+			throw new PrismNotSupportedException("Strategy synthesis for bounded properties is not supported yet");
 		}
 		ModelCheckerResult res = new ModelCheckerResult();
 		List<CSGRewards<Double>> newRewards = null;
@@ -1205,7 +1205,7 @@ public class CSGModelCheckerEquilibria extends CSGModelChecker
 	public ModelCheckerResult computeMultiBoundedEquilibria(CSG<Double> csg, List<Coalition> coalitions, List<CSGRewards<Double>> rewards, List<ExpressionTemporal> exprs, BitSet[] targets, BitSet[] remain, int[] bounds, int eqType, int crit, boolean min) throws PrismException {
 		mainLog.println("\n# Running bounded multi-player equilibria...\n");
 		if (genStrat) {
-			throw new PrismException("Strategy synthesis for bounded properties is not yet supported");
+			throw new PrismNotSupportedException("Strategy synthesis for bounded properties is not yet supported");
 		}
 		ModelCheckerResult res = new ModelCheckerResult();
 		List<Map<Integer, BitSet>> mmap = null;

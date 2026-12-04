@@ -465,7 +465,7 @@ public class CSGModelChecker extends ProbModelChecker
 	public ModelCheckerResult computeReachProbsValIter(CSG<Double> csg, BitSet no, BitSet yes, int limit, boolean bounded, boolean min) throws PrismException
 	{
 		if (genStrat && bounded) {
-			throw new PrismException("Strategy synthesis for bounded properties is not supported yet");
+			throw new PrismNotSupportedException("Strategy synthesis for bounded properties is not supported yet");
 		}
 		LpSolve lp;
 		ArrayList<ArrayList<Double>> mgame;
@@ -570,7 +570,7 @@ public class CSGModelChecker extends ProbModelChecker
 	{
 		// TODO: confirm that the case min1==min2 is not handled
 		if (genStrat) {
-			throw new PrismException("Strategy synthesis for bounded properties is not supported yet");
+			throw new PrismNotSupportedException("Strategy synthesis for bounded properties is not supported yet");
 		}
 		LpSolve lp;
 		ModelCheckerResult res = new ModelCheckerResult();
@@ -716,7 +716,7 @@ public class CSGModelChecker extends ProbModelChecker
 		// Strategy synthesis for max is not supported if some values are infinite
 		// (we would need strategy choices for the "inf" states that ensure this)
 		if (genStrat && !min1 && !inf.isEmpty()) {
-			throw new PrismException("Strategy synthesis for max total rewards with infinite values is not supported yet");
+			throw new PrismNotSupportedException("Strategy synthesis for max total rewards with infinite values is not supported yet");
 		}
 
 		// Standard max reward calculation, but with empty target set
@@ -981,7 +981,7 @@ public class CSGModelChecker extends ProbModelChecker
 		// Strategy synthesis for max is not supported if some values are infinite
 		// (we would need strategy choices for the "inf" states that ensure this)
 		if (genStrat && !min1 && !inf.isEmpty()) {
-			throw new PrismException("Strategy synthesis for max cumulative reachability rewards (Fc) with infinite values is not supported yet");
+			throw new PrismNotSupportedException("Strategy synthesis for max cumulative reachability rewards (Fc) with infinite values is not supported yet");
 		}
 
 		switch (solnMethod) {
@@ -1055,7 +1055,7 @@ public class CSGModelChecker extends ProbModelChecker
 			boolean bounded, boolean min, boolean infAvoidsTarget, List<Map<BitSet, Double>> stratChoices) throws PrismException
 	{
 		if (genStrat && bounded) {
-			throw new PrismException("Strategy synthesis for bounded properties is not supported yet");
+			throw new PrismNotSupportedException("Strategy synthesis for bounded properties is not supported yet");
 		}
 		ModelCheckerResult res = new ModelCheckerResult();
 		LpSolve lp;

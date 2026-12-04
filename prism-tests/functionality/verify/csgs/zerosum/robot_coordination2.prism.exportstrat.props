@@ -4,8 +4,8 @@ const int k; // step bound
 // (which attaches reward structures to the model; this previously crashed for CSGs
 // with an IndexOutOfBoundsException during reward construction).
 // Strategy synthesis for bounded properties is not supported (yet), so we expect
-// that error, rather than a crash. Unbounded properties (e.g. R[F]) are not tested here
-// since CSG strategy export itself is not yet supported.
+// that error, rather than a crash. Unbounded properties (e.g. R[F]) are tested, with
+// their strategies, in robot_coordination2.prism.props (via -test:strat).
 
 // RESULT: Error:not supported
 <<robot1>>R{"time1"}min=? [ C<=k ]
