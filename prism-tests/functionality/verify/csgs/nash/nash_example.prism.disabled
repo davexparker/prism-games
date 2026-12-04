@@ -1,0 +1,45 @@
+// Disabled: this model does not meet the assumption of equilibria model checking
+// that, for reward objectives, the targets are reached with probability 1 under all
+// profiles (here, if both players always continue, the target is never reached).
+// Value iteration does not converge to an equilibrium: the RESULT is the average of
+// the two pure equilibria, which no profile achieves (and -test:strat fails).
+// It came from a set of examples of what happens when the assumptions are not met.
+// See nash_stop.prism for a variant that meets them and converges.
+
+csg
+
+player p1
+	m1
+endplayer
+
+player p2
+	m2
+endplayer
+
+module game_state
+	s : [0..3] init 0;
+	[c1] (s=0) -> 0.5 : (s'=1) + 0.5 : (s'=0);
+	[s1] (s=0) -> (s'=2);
+	[c2] (s=1) -> 0.5 : (s'=0) + 0.5 : (s'=1);
+	[s2] (s=1) -> (s'=3);
+endmodule
+
+module m1
+	[c1] s=0 -> true;// continue
+	[s1] s=0 -> true; // stop
+endmodule
+
+module m2
+	[c2] s=1 -> true; // continue
+	[s2] s=1 -> true; // stop
+endmodule
+
+rewards "r1"
+	[s1] (s=0) : 1/3;
+	[s2] (s=1) : 1;
+endrewards
+
+rewards "r2"
+	[s1] (s=0) : 2;
+	[s2] (s=1) : 1/3;
+endrewards

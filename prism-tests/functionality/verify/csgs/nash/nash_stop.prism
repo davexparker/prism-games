@@ -1,0 +1,53 @@
+// Nash equilibria for a stop/continue game (a variant of nash_example.prism).
+// In s=0, p1 picks: stop, ending the game with rewards (1/3, 1),
+// or continue, which moves to s=1 (w.p. 1/2) or ends the game with nothing.
+// In s=1, p2 picks: stop, ending the game with rewards (1, 1),
+// or continue, which moves to s=0 (w.p. 1/2) or ends the game with nothing.
+// Since continuing can end the game, the target (s>1) is reached with
+// probability 1 under all profiles, as needed for equilibria model checking.
+// Stopping is always best for p2, so p1's best choice is to continue: the
+// (unique) equilibrium gives (1/2, 1/2) from s=0, whose sum 1 is less than
+// the 4/3 if p1 stops, and (1, 1) from s=1.
+// (In nash_example.prism, each player prefers the other to stop: there, as
+// in a version where continuing can end the game, value iteration's choices
+// alternate between the two players stopping, and do not converge.)
+
+csg
+
+player p1
+	m1
+endplayer
+
+player p2
+	m2
+endplayer
+
+const int init_s;
+
+module game_state
+	s : [0..4] init init_s;
+	[c1] (s=0) -> 0.5 : (s'=1) + 0.5 : (s'=4);
+	[s1] (s=0) -> (s'=2);
+	[c2] (s=1) -> 0.5 : (s'=0) + 0.5 : (s'=4);
+	[s2] (s=1) -> (s'=3);
+endmodule
+
+module m1
+	[c1] s=0 -> true; // continue
+	[s1] s=0 -> true; // stop
+endmodule
+
+module m2
+	[c2] s=1 -> true; // continue
+	[s2] s=1 -> true; // stop
+endmodule
+
+rewards "r1"
+	[s1] (s=0) : 1/3;
+	[s2] (s=1) : 1;
+endrewards
+
+rewards "r2"
+	[s1] (s=0) : 1;
+	[s2] (s=1) : 1;
+endrewards
