@@ -1,0 +1,51 @@
+// Test for -exportstrat for (zero-sum) CSGs: max expected reachability
+// rewards where the value is infinite (the target can be avoided).
+// In s=0, p1 can loop (a1: reaching the goal, s=1, w.p. 0.5, or staying),
+// which reaches the goal w.p. 1, or move (b1) to s=3. In s=3, e1 lets p2
+// force the goal (g2), whereas f1 reaches the sink s=4 w.p. 0.5 whatever p2 does.
+// An optimal strategy for p1 (avoiding the goal with positive probability)
+// is b1 in s=0, f1 in s=3 and d1 in s=4, even though a1 and e1 are listed first
+// and some successor of a1 and of e1 (under h2) has infinite value.
+
+csg
+
+player p1 m1 endplayer
+player p2 m2 endplayer
+
+module m1
+	[a1] s=0 -> true;
+	[b1] s=0 -> true;
+	[e1] s=3 -> true;
+	[f1] s=3 -> true;
+	[d1] s=1|s=4 -> true;
+endmodule
+
+module m2
+	[c2] s!=3 -> true;
+	[g2] s=3 -> true;
+	[h2] s=3 -> true;
+endmodule
+
+module game
+	s : [0..4] init 0;
+	[a1,c2] s=0 -> 0.5:(s'=1) + 0.5:(s'=0);
+	[b1,c2] s=0 -> (s'=3);
+	[e1,g2] s=3 -> (s'=1);
+	[e1,h2] s=3 -> (s'=4);
+	[f1,g2] s=3 -> 0.5:(s'=1) + 0.5:(s'=4);
+	[f1,h2] s=3 -> 0.5:(s'=1) + 0.5:(s'=4);
+	[d1,c2] s=1|s=4 -> true;
+endmodule
+
+label "goal" = s=1;
+
+// State and transition rewards
+rewards "r"
+	s!=1 : 1;
+	[b1,c2] true : 2;
+endrewards
+
+// State rewards only (for total/Fc rewards)
+rewards "s"
+	s!=1 : 1;
+endrewards

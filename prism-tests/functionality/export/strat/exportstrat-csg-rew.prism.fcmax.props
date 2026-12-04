@@ -1,0 +1,2 @@
+// RESULT: 3.5
+<<p1>>R{"r"}max=? [ Fc "goal" ];

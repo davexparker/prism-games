@@ -1,0 +1,2 @@
+-ex -exportstrat exportstrat-csg-rew.prism.fcmax.props.act
+-ex -exportstrat exportstrat-csg-rew.prism.fcmax.props.reduce.pexp:type=induced,mode=reduce

@@ -1,0 +1,5 @@
+-ex -exportstrat exportstrat-csg-eq.prism.nash.props.act -test:strat
+-ex -exportstrat exportstrat-csg-eq.prism.nash.props.undef.act:showundef=true
+-ex -exportstrat exportstrat-csg-eq.prism.nash.props.reduce.tra:type=induced,mode=reduce
+-ex -exportstrat exportstrat-csg-eq.prism.nash.props.restrict.tra:type=induced,mode=restrict
+-ex -exportstrat exportstrat-csg-eq.prism.nash.props.coal.reduce.tra:type=induced,mode=reduce,players=coalition

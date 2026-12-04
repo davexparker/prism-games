@@ -1,0 +1,4 @@
+-ex -exportstrat exportstrat-csg-rew.prism.min.props.act
+-ex -exportstrat exportstrat-csg-rew.prism.min.props.reduce.tra:type=induced,mode=reduce
+-ex -exportstrat exportstrat-csg-rew.prism.min.props.restrict.tra:type=induced,mode=restrict
+-ex -exportstrat exportstrat-csg-rew.prism.min.props.reduce.pexp:type=induced,mode=reduce

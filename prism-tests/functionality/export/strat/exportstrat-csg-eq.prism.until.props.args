@@ -1,0 +1,1 @@
+-ex -exportstrat exportstrat-csg-eq.prism.until.props.undef.act:showundef=true -test:strat

@@ -1,0 +1,39 @@
+// Test for -exportstrat for (zero-sum) CSGs, where value iteration
+// ends up with ties between a self-loop (stay1, listed first) and
+// a choice that makes progress towards the goal (go1).
+// In s=0, go1 reaches the goal (s=1) w.p. 0.5, or moves to s=2;
+// in s=2, go1 reaches the goal w.p. 1. So the max probability to reach
+// the goal is 1 in both, as it is for stay1, if go1 is taken later.
+// Taking go1 costs 1 (stay1 is free), so the min expected reward
+// to reach the goal is 1.5 in s=0 and 1 in s=2, and the same
+// for stay1, if go1 is taken later.
+// In both cases, the strategy should pick go1, not stay1.
+
+csg
+
+player p1 m1 endplayer
+player p2 m2 endplayer
+
+module m1
+	[stay1] s!=1 -> true;
+	[go1] s!=1 -> true;
+	[d1] s=1 -> true;
+endmodule
+
+module m2
+	[c2] true -> true;
+endmodule
+
+module game
+	s : [0..2] init 0;
+	[stay1,c2] s!=1 -> true;
+	[go1,c2] s=0 -> 0.5:(s'=1) + 0.5:(s'=2);
+	[go1,c2] s=2 -> (s'=1);
+	[d1,c2] s=1 -> true;
+endmodule
+
+label "goal" = s=1;
+
+rewards "r"
+	[go1,c2] true : 1;
+endrewards

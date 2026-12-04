@@ -1,0 +1,5 @@
+# Transitions (DTMC)
+3 3
+0 1 1 [go1,w2]
+1 2 1 [a1,a2]
+2 2 1 [n1,n2]

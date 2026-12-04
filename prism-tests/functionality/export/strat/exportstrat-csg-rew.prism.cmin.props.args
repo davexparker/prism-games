@@ -1,0 +1,2 @@
+-ex -exportstrat exportstrat-csg-rew.prism.cmin.props.act
+-ex -exportstrat exportstrat-csg-rew.prism.cmin.props.reduce.pexp:type=induced,mode=reduce

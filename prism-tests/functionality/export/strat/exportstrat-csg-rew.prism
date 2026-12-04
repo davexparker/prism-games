@@ -1,0 +1,50 @@
+// Test for -exportstrat for (zero-sum) CSGs: min/max expected reachability
+// rewards, using transition rewards.
+// State s=0 is matching pennies: the goal (s=1) is reached if actions match,
+// otherwise we move to s=2. Each step from s=0 costs 1. In s=2, p1 can retry
+// (a1, cost 1, back to s=0) or move straight to the goal (b1, cost 5).
+// The goal is reached with probability 1, whatever p2 does, under both choices.
+// Min (p1): v0 = 1 + v2/2, v2 = min(1+v0, 5), so a1 and v0 = 3.
+// Max (p1): v0 = 1 + v2/2, v2 = max(1+v0, 5), so b1 and v0 = 3.5.
+// In both cases, 0.5/0.5 is optimal in s=0.
+
+csg
+
+player p1 m1 endplayer
+player p2 m2 endplayer
+
+module m1
+	[h1] s=0 -> true;
+	[t1] s=0 -> true;
+	[a1] s=2 -> true;
+	[b1] s=2 -> true;
+	[d1] s=1 -> true;
+endmodule
+
+module m2
+	[h2] s=0 -> true;
+	[t2] s=0 -> true;
+	[c2] s!=0 -> true;
+endmodule
+
+module game
+	s : [0..2] init 0;
+	[h1,h2] s=0 -> (s'=1);
+	[t1,t2] s=0 -> (s'=1);
+	[h1,t2] s=0 -> (s'=2);
+	[t1,h2] s=0 -> (s'=2);
+	[a1,c2] s=2 -> (s'=0);
+	[b1,c2] s=2 -> (s'=1);
+	[d1,c2] s=1 -> true;
+endmodule
+
+label "goal" = s=1;
+
+rewards "r"
+	[h1,h2] true : 1;
+	[t1,t2] true : 1;
+	[h1,t2] true : 1;
+	[t1,h2] true : 1;
+	[a1,c2] true : 1;
+	[b1,c2] true : 5;
+endrewards

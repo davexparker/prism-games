@@ -1,0 +1,2 @@
+-ex -exportstrat exportstrat-csg-loops.prism.p.props.act
+-ex -exportstrat exportstrat-csg-loops.prism.p.props.reduce.pexp:type=induced,mode=reduce

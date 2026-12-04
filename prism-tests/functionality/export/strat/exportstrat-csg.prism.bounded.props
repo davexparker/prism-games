@@ -1,0 +1,8 @@
+// Strategy synthesis for bounded properties is not supported (yet),
+// so we expect an error (rather than an incorrect memoryless strategy)
+
+// RESULT: Error:not supported
+<<p1>>Pmax=? [ F<=2 "goal" ];
+
+// RESULT: Error:not supported
+<<p1>>Pmax=? [ s!=3 U<=2 "goal" ];

@@ -1,0 +1,32 @@
+# Transitions (MDP)
+3 4 6
+0 0 1 0.5 h2
+0 0 2 0.5 h2
+0 1 1 0.5 t2
+0 1 2 0.5 t2
+1 0 1 1 c2
+2 0 1 1 c2
+
+# States
+(s)
+0:(0)
+1:(1)
+2:(2)
+
+# Labels
+0="init" 1="deadlock" 2="goal"
+0: 0
+1: 2
+
+# Reward structure "r"
+# State rewards
+3 0
+
+# Reward structure "r"
+# Transition rewards
+3 4 5
+0 0 1 1
+0 0 2 1
+0 1 1 1
+0 1 2 1
+2 0 1 5

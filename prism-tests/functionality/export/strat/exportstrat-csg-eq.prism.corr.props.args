@@ -1,0 +1,2 @@
+-ex -exportstrat exportstrat-csg-eq.prism.corr.props.undef.act:showundef=true -test:strat
+-ex -exportstrat exportstrat-csg-eq.prism.corr.props.reduce.tra:type=induced,mode=reduce

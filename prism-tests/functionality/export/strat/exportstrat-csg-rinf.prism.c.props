@@ -1,0 +1,8 @@
+// Strategy synthesis for max total/Fc rewards with infinite values
+// is not supported (yet), so we expect an error
+
+// RESULT: Error:not supported
+<<p1>>R{"s"}max=? [ C ];
+
+// RESULT: Error:not supported
+<<p1>>R{"s"}max=? [ Fc "goal" ];

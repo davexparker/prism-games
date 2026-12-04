@@ -1,0 +1,28 @@
+// Two-player CSG for equilibria strategies whose choices are unique:
+// player 1's target (s=1) needs player 1 to pick go1 in s=0;
+// player 2's target (s=2) is then only reached if both cooperate (a1,a2) in s=1.
+// So the strategy profile uses memory: in s=1, player 1's objective is satisfied,
+// and both players follow an optimal strategy for player 2's objective.
+
+csg
+
+player p1 m1 endplayer
+player p2 m2 endplayer
+
+module m1
+	s : [0..4] init 0;
+	[go1,w2] s=0 -> (s'=1);
+	[stop1,w2] s=0 -> (s'=4);
+	[a1,a2] s=1 -> (s'=2);
+	[a1,b2] s=1 -> (s'=3);
+	[b1,a2] s=1 -> (s'=3);
+	[b1,b2] s=1 -> (s'=3);
+	[n1,n2] s>=2 -> true;
+endmodule
+
+module m2
+	[w2] s=0 -> true;
+	[a2] s=1 -> true;
+	[b2] s=1 -> true;
+	[n2] s>=2 -> true;
+endmodule

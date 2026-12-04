@@ -1,0 +1,4 @@
+// Min expected rewards, where some values are infinite: any choice
+// is fine there (undefined choices, shown with showundef, are "arbitrary")
+// RESULT: 2.0
+<<p1>>R{"r"}min=? [ F "goal" ];

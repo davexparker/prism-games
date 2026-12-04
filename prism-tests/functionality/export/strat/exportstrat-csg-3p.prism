@@ -1,0 +1,43 @@
+// Test for -exportstrat for (zero-sum) CSGs with three players,
+// for a strategy of a coalition not including the first player (p2).
+// State s=0 is matching pennies between p1 and p2 (p3 has a single action):
+// the goal (s=1) is reached if they match, otherwise the sink s=3.
+// From the goal, the model moves to s=2, which is only reachable that way.
+// The strategy is undefined in s=1 (and in s=2, s=3), so the induced model
+// construction has to (correctly) explore the successors of s=1 itself.
+// For mode=reduce, the induced model is a CSG for players p1 and p3.
+
+csg
+
+player p1 m1 endplayer
+player p2 m2 endplayer
+player p3 m3 endplayer
+
+module m1
+	[x1] s=0 -> true;
+	[y1] s=0 -> true;
+	[d1] s>0 -> true;
+endmodule
+
+module m2
+	[a2] s=0 -> true;
+	[b2] s=0 -> true;
+	[d2] s>0 -> true;
+endmodule
+
+module m3
+	[z3] s=0 -> true;
+	[d3] s>0 -> true;
+endmodule
+
+module game
+	s : [0..3] init 0;
+	[x1,a2,z3] s=0 -> (s'=1);
+	[y1,b2,z3] s=0 -> (s'=1);
+	[x1,b2,z3] s=0 -> (s'=3);
+	[y1,a2,z3] s=0 -> (s'=3);
+	[d1,d2,d3] s=1 -> (s'=2);
+	[d1,d2,d3] s>=2 -> true;
+endmodule
+
+label "goal" = s=1;

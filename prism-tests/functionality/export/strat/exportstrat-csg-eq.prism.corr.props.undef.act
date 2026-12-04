@@ -1,0 +1,5 @@
+(0),(open,open)=1.0:[go1,w2]
+(1),(sat,open)=[a1,a2]
+(2),(sat,sat)=?satisfied
+(3),(sat,open)=?arbitrary
+(4),(open,open)=1.0:[n1,n2]

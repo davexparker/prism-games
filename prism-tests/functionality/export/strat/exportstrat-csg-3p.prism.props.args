@@ -1,0 +1,3 @@
+-ex -exportstrat exportstrat-csg-3p.prism.props.act
+-ex -exportstrat exportstrat-csg-3p.prism.props.reduce.pexp:type=induced,mode=reduce
+-ex -exportstrat exportstrat-csg-3p.prism.props.restrict.pexp:type=induced,mode=restrict

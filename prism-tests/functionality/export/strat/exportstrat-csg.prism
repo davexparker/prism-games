@@ -1,0 +1,44 @@
+// Test for -exportstrat for (zero-sum) CSGs.
+// State s=0 is matching pennies: p1 reaches the goal (s=1) if actions match;
+// otherwise (s=2) p1 can retry (a1), with probability 0.5 of success,
+// or give up (b1), moving to s=4, where p2 can move to the goal (y2)
+// or stay put forever (x2). s=3 is a failure sink.
+// Optimal strategies: 0.5/0.5 in s=0 for both; a1 for p1 in s=2;
+// x2 for p2 in s=4 (a Prob0 state for p2 minimising, listed after y2).
+// Value (s=0) is v0 = 0.5 + 0.5*(0.5*v0), i.e., 2/3.
+
+csg
+
+player p1 m1 endplayer
+player p2 m2 endplayer
+
+module m1
+	[h1] s=0 -> true;
+	[t1] s=0 -> true;
+	[a1] s=2 -> true;
+	[b1] s=2 -> true;
+	[d1] s=1|s=3|s=4 -> true;
+endmodule
+
+module m2
+	[h2] s=0 -> true;
+	[t2] s=0 -> true;
+	[c2] s=1|s=2|s=3 -> true;
+	[y2] s=4 -> true;
+	[x2] s=4 -> true;
+endmodule
+
+module game
+	s : [0..4] init 0;
+	[h1,h2] s=0 -> (s'=1);
+	[t1,t2] s=0 -> (s'=1);
+	[h1,t2] s=0 -> (s'=2);
+	[t1,h2] s=0 -> (s'=2);
+	[a1,c2] s=2 -> 0.5:(s'=0) + 0.5:(s'=3);
+	[b1,c2] s=2 -> (s'=4);
+	[d1,c2] s=1|s=3 -> true;
+	[d1,y2] s=4 -> (s'=1);
+	[d1,x2] s=4 -> true;
+endmodule
+
+label "goal" = s=1;
