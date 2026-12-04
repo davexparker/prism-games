@@ -1512,7 +1512,7 @@ public class PrismCL implements PrismModelListener
 					undefinedResolutionChoice(r -> exportStratOptions.setUndefinedChoiceResolution(UndefinedReason.UNREACHABLE, r)))
 				.bool("showundef", "whether to also show states without a strategy choice when exporting actions/indices: undefined choices (as ? and the reason) and, for games, other players' choices (as *)",
 					v -> exportStratOptions.setShowUndefined(v))
-				.choice("players", "for games, which players to generate the strategy for (default: the coalition; for equilibria, all)", new OptionParser.Choice()
+				.choice("players", "for games, which players to generate the strategy for (default: the coalition; for equilibria, all, and the coalition is the first one)", new OptionParser.Choice()
 					.when("coalition", () -> prism.setGenStratPlayers(StrategyPlayers.COALITION))
 					.when("opponents", () -> prism.setGenStratPlayers(StrategyPlayers.OPPONENTS))
 					.when("all",       () -> prism.setGenStratPlayers(StrategyPlayers.ALL)))

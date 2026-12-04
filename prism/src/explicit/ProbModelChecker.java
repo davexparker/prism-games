@@ -663,8 +663,9 @@ public class ProbModelChecker extends NonProbModelChecker
 		// Check that a strategy can be generated for the requested players (if any)
 		if (genStrat && genStratPlayers != null && model.getModelType().multiplePlayers()) {
 			boolean equilibrium = exprSub instanceof ExpressionMultiNash;
-			if (equilibrium && genStratPlayers != StrategyPlayers.ALL) {
-				throw new PrismNotSupportedException("Strategy generation for " + genStratPlayers.description() + " is not yet supported for equilibria (only for all players)");
+			// (for equilibria, parts of the profile are taken afterwards, which is not possible for correlated ones)
+			if (equilibrium && genStratPlayers != StrategyPlayers.ALL && expr.getEquilibriumType() == ExpressionStrategy.EquilibriumType.CORRELATED) {
+				throw new PrismNotSupportedException("Strategy generation for " + genStratPlayers.description() + " is not supported for correlated equilibria (only for all players)");
 			}
 			if (!equilibrium && model.getModelType() == ModelType.CSG && genStratPlayers != StrategyPlayers.COALITION) {
 				throw new PrismNotSupportedException("Strategy generation for " + genStratPlayers.description() + " is not yet supported for concurrent games (only for the coalition)");
@@ -895,6 +896,18 @@ public class ProbModelChecker extends NonProbModelChecker
 			throw new PrismNotSupportedException("Equilibria-based properties with more than two coalitions are not yet supported");
 		}
 
+		// The strategy is a profile, partitioned into the property's coalitions:
+		// if requested, take the part for the first coalition, or for the others
+		if (res.strat != null && genStratPlayers != null && genStratPlayers != StrategyPlayers.ALL) {
+			BitSet first = res.strat.coalitions().get(0);
+			BitSet players = res.strat.players();
+			if (genStratPlayers == StrategyPlayers.COALITION) {
+				players = first;
+			} else {
+				players.andNot(first);
+			}
+			res.strat = res.strat.restrictTo(players);
+		}
 		result.setStrategy(res.strat);
 		StateValues sv = StateValues.createFromDoubleArray(res.soln, model);
 

@@ -60,8 +60,11 @@ import prism.PrismLangException;
 import prism.PrismNotSupportedException;
 import prism.PrismSettings;
 import prism.PrismUtils;
-import strat.CSGStrategy;
-import strat.CSGStrategy.CSGStrategyType;
+import strat.FMStrategySwitching;
+import strat.ObjectiveStatusMemory;
+import strat.Strategy;
+import strat.StrategyExplicit;
+import strat.StrategyProfile;
 import strat.Strategy;
 
 public class CSGModelCheckerEquilibria extends CSGModelChecker
@@ -1687,31 +1690,72 @@ public class CSGModelCheckerEquilibria extends CSGModelChecker
 		mainLog.println("\nPrecomputation took " + timePrecomp / 1000.0 + " seconds.");
 		mainLog.println("Coalition results (initial state): (" + sol[0][csg.getFirstInitialState()] + "," + sol[1][csg.getFirstInitialState()] + ")");
 		res.soln = r;
-		if (genStrat) 	{
-			switch (eqType) {
-				case CORR: {
-					if (rew)
-						res.strat = new CSGStrategy(csg, lstrat, obj, targets, CSGStrategyType.EQUILIBRIA_CE_R);
-					else
-						res.strat = new CSGStrategy(csg, lstrat, obj, targets, CSGStrategyType.EQUILIBRIA_CE_P);
-					break;
-				}
-				default: {
-					if (rew)
-						res.strat = new CSGStrategy(csg, lstrat, obj, targets, CSGStrategyType.EQUILIBRIA_R);
-					else
-						res.strat = new CSGStrategy(csg, lstrat, obj, targets, CSGStrategyType.EQUILIBRIA_P);
-				}
-			}
-		}
 		if (genStrat) {
 			// The strategy is for all players, partitioned into the coalitions of the property
-			((CSGStrategy) res.strat).setCoalitions(Arrays.asList(coalitionIndexes));
+			// (for probabilities, the "remain" states of until objectives are also needed, for its memory)
+			res.strat = buildEquilibriumStrategy(csg, Arrays.asList(coalitionIndexes), lstrat, obj, targets, rew ? null : remain, eqType == CORR);
 		}
 		res.numIters = k;
 		return res;		
 	}
 	
+	/**
+	 * Build a strategy profile for an (unbounded) equilibrium of two coalitions, from the choices computed.
+	 * Its memory records, for each coalition, whether its objective is still open, has been satisfied
+	 * or can no longer be (see {@link ObjectiveStatusMemory}). While all objectives are open, the choices are those
+	 * of the equilibria computed in each state: independent ones for each coalition (Nash), or one distribution
+	 * over joint actions (correlated). Once only one objective is open, all players follow a (deterministic)
+	 * strategy that is optimal for it, in the game viewed as an MDP: the other coalitions cannot do better
+	 * by deviating, since their objectives are decided. Once none are open, the choices are undefined.
+	 * @param csg The game
+	 * @param coalitions The coalitions (of the property), which partition the players
+	 * @param choices The equilibria choices in each state: coalition -> iteration (only 0 is used) -> state -> joint action (as indices) -> probability
+	 * (for a correlated equilibrium, coalition 0 only, with joint actions for all players)
+	 * @param mdpResults For each coalition, the result (with a strategy) of computing its optimal value on the game viewed as an MDP
+	 * @param targets For each coalition, the target states of its objective
+	 * @param remain For each coalition, the "remain" states of its objective (until), or null if there are none (or null for all coalitions)
+	 * @param correlated Whether the equilibrium is correlated (rather than Nash)
+	 */
+	protected Strategy<Double> buildEquilibriumStrategy(CSG<Double> csg, List<BitSet> coalitions, List<List<List<Map<BitSet, Double>>>> choices, ModelCheckerResult[] mdpResults,
+			BitSet[] targets, BitSet[] remain, boolean correlated) throws PrismException
+	{
+		int numCoalitions = coalitions.size();
+		ObjectiveStatusMemory memory = new ObjectiveStatusMemory(targets, remain);
+		// All objectives open: the equilibria
+		StrategyExplicit<Double> allOpen;
+		if (correlated) {
+			allOpen = CSGModelChecker.buildMRStrategy(csg, choices.get(0).get(0), coalitions);
+		} else {
+			List<Strategy<Double>> parts = new ArrayList<>();
+			for (int c = 0; c < numCoalitions; c++) {
+				parts.add(CSGModelChecker.buildMRStrategy(csg, choices.get(c).get(0), Collections.singletonList(coalitions.get(c))));
+			}
+			allOpen = new StrategyProfile<>(parts);
+		}
+		// One objective open: the MDP strategy for it, for all players
+		// (for a Nash equilibrium, as the profile of its parts for each coalition)
+		List<StrategyExplicit<Double>> oneOpen = new ArrayList<>();
+		for (int c = 0; c < numCoalitions; c++) {
+			StrategyExplicit<Double> mdpStrat = (StrategyExplicit<Double>) mdpResults[c].strat;
+			mdpStrat.setPlayers(coalitions);
+			if (correlated) {
+				oneOpen.add(mdpStrat);
+			} else {
+				List<Strategy<Double>> parts = new ArrayList<>();
+				for (BitSet coalition : coalitions) {
+					parts.add(mdpStrat.restrictTo(coalition));
+				}
+				oneOpen.add(new StrategyProfile<>(parts));
+			}
+		}
+		List<StrategyExplicit<Double>> strategies = new ArrayList<>();
+		for (int m = 0; m < memory.size(); m++) {
+			List<Integer> open = memory.getOpen(m);
+			strategies.add(open.size() == numCoalitions ? allOpen : open.size() == 1 ? oneOpen.get(open.get(0)) : null);
+		}
+		return new FMStrategySwitching<>(csg, coalitions, memory, strategies);
+	}
+
 	/**
 	 * Selects the equilibrium that minimises the difference among the highest and lowest payoffs.
 	 * 

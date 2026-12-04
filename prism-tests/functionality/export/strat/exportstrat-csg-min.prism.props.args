@@ -1,1 +1,1 @@
--ex -exportstrat exportstrat-csg-min.prism.props.dot:type=dot,precision=12
+-ex -exportstrat exportstrat-csg-min.prism.props.reduce.tra:type=induced,mode=reduce,precision=10

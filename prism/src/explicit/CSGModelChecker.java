@@ -55,15 +55,17 @@ import explicit.rewards.StateRewardsConstant;
 import lpsolve.LpSolve;
 import lpsolve.LpSolveException;
 import parser.State;
+import prism.JointAction;
 import parser.ast.Coalition;
 import parser.ast.ExpressionTemporal;
 import prism.IntegerBound;
 import prism.PrismComponent;
 import prism.PrismException;
+import prism.PrismNotSupportedException;
 import prism.PrismSettings;
 import prism.PrismUtils;
-import strat.CSGStrategy.CSGStrategyType;
-import strat.CSGStrategy;
+import strat.MRStrategy;
+import strat.StrategyInfo.UndefinedReason;
 
 /**
  * Explicit-state model checker for concurrent stochastic games (CSGs).
@@ -201,9 +203,8 @@ public class CSGModelChecker extends ProbModelChecker
 		res.timeTaken = timer / 1000.0;
 		res.timePre = 0.0;
 		if (genStrat) {
-			res.strat = new CSGStrategy(csg, lstrat, new BitSet(), target, new BitSet(), CSGStrategyType.ZERO_SUM);
-			// The strategy is for the coalition of the property
-			((CSGStrategy) res.strat).setCoalitions(Collections.singletonList(coalitionPlayers));
+			// (every state gets a choice, so there are no undefined ones)
+			res.strat = buildZeroSumStrategy(csg, lstrat.get(0).get(0), new BitSet(), new BitSet(), new BitSet());
 		}
 		return res;
 	}
@@ -548,9 +549,7 @@ public class CSGModelChecker extends ProbModelChecker
 		res.soln = nsol;
 		res.numIters = k;
 		if (genStrat) {
-			res.strat = new CSGStrategy(csg, lstrat, no, yes, new BitSet(), CSGStrategyType.ZERO_SUM);
-			// The strategy is for the coalition of the property
-			((CSGStrategy) res.strat).setCoalitions(Collections.singletonList(coalitionPlayers));
+			res.strat = buildZeroSumStrategy(csg, lstrat.get(0).get(0), no, yes, new BitSet());
 		}
 		res.timeTaken = timer / 1000.0;
 		return res;
@@ -1142,16 +1141,18 @@ public class CSGModelChecker extends ProbModelChecker
 		}
 		// For max, also generate strategy choices for the "inf" states, if needed
 		if (genStrat && !min && infAvoidsTarget) {
-			addStrategyChoicesForInfStates(csg, target, inf, lstrat.get(0).get(0));
+			BitSet infLeft = addStrategyChoicesForInfStates(csg, target, inf, lstrat.get(0).get(0));
+			if (!infLeft.isEmpty()) {
+				mainLog.printWarning("No strategy choices found for " + infLeft.cardinality() + " states with infinite expected reward");
+			}
 		}
 		mainLog.println("\nValue iteration converged after " + k + " iterations.");
 		timer = System.currentTimeMillis() - timer;
 		res.soln = nsol;
 		res.numIters = k;
 		if (genStrat) {
-			res.strat = new CSGStrategy(csg, lstrat, new BitSet(), target, inf, CSGStrategyType.ZERO_SUM);
-			// The strategy is for the coalition of the property
-			((CSGStrategy) res.strat).setCoalitions(Collections.singletonList(coalitionPlayers));
+			// For max, the choice matters in "inf" states (they get choices above), so they are not arbitrary
+			res.strat = buildZeroSumStrategy(csg, lstrat.get(0).get(0), new BitSet(), target, min ? inf : new BitSet());
 		}
 		res.timeTaken = timer / 1000.0;
 		return res;
@@ -1257,6 +1258,11 @@ public class CSGModelChecker extends ProbModelChecker
 	public ModelCheckerResult computeMixedEquilibria(CSG<Double> csg, List<Coalition> coalitions, List<CSGRewards<Double>> rewards, List<ExpressionTemporal> exprs,
 			BitSet bounded, BitSet[] targets, BitSet[] remain, int[] bounds, int eqType, int crit, boolean min) throws PrismException
 	{
+		// The equilibria are computed on a product with an automaton for the bounded objective,
+		// so the strategy would be for the product (it would need to be lifted to the original model)
+		if (genStrat) {
+			throw new PrismNotSupportedException("Strategy synthesis for equilibria with both bounded and unbounded objectives is not yet supported");
+		}
 		ModelCheckerResult res = new ModelCheckerResult();
 		CSGModelCheckerEquilibria csgeq = new CSGModelCheckerEquilibria(this);
 		csgeq.inheritSettings(this);
@@ -1830,15 +1836,16 @@ public class CSGModelChecker extends ProbModelChecker
 	 * can be surely avoided forever and pick choices that stay there. Then, working backwards,
 	 * pick, for each remaining "inf" state, a (possibly randomised) choice which, whatever the
 	 * other coalition does, moves with positive probability to a state that has already been dealt with.
-	 * Any "inf" states not dealt with like this are left unchanged.
+	 * Any "inf" states not dealt with like this are left unchanged, and returned.
 	 * NB: Picking any choice that stays in "inf" with positive probability (as for MDPs)
 	 * is not enough: it may still reach the target with probability 1.
 	 * @param csg The CSG
 	 * @param target Target states
 	 * @param inf States whose value is infinite
 	 * @param stratChoices Strategy choices for each state, to be updated
+	 * @return the "inf" states for which no choice was found
 	 */
-	public void addStrategyChoicesForInfStates(CSG<Double> csg, BitSet target, BitSet inf, List<Map<BitSet, Double>> stratChoices) throws PrismException
+	public BitSet addStrategyChoicesForInfStates(CSG<Double> csg, BitSet target, BitSet inf, List<Map<BitSet, Double>> stratChoices) throws PrismException
 	{
 		int n = csg.getNumStates();
 		// States from which the target can be surely avoided: stay there
@@ -1866,6 +1873,9 @@ public class CSGModelChecker extends ProbModelChecker
 			changed = !doneNew.isEmpty();
 			done.or(doneNew);
 		}
+		BitSet left = (BitSet) inf.clone();
+		left.andNot(done);
+		return left;
 	}
 
 	// Utility methods for CSG solving
@@ -2452,6 +2462,104 @@ public class CSGModelChecker extends ProbModelChecker
 		else
 			lp.setMaxim();
 		//lp.printLp();
+	}
+
+	/**
+	 * Build a (memoryless, randomised) strategy for the coalition of a zero-sum property,
+	 * from the choices computed for it (see {@link #buildMRStrategy(CSG, List, List)}),
+	 * with reasons for the states where it has no choice.
+	 * @param csg The game
+	 * @param choices For each state, the coalition's choice (null if none)
+	 * @param no States where the objective cannot be satisfied
+	 * @param yes States where the objective has been satisfied (targets)
+	 * @param inf States where the choice does not matter (e.g., for min, where the expected reward is infinite)
+	 */
+	protected MRStrategy<Double> buildZeroSumStrategy(CSG<Double> csg, List<Map<BitSet, Double>> choices, BitSet no, BitSet yes, BitSet inf)
+	{
+		MRStrategy<Double> strat = buildMRStrategy(csg, choices, Collections.singletonList(coalitionPlayers));
+		int n = csg.getNumStates();
+		for (int s = 0; s < n; s++) {
+			if (choices.get(s) == null) {
+				// (target states first, then those where the objective cannot be satisfied:
+				// for min, choices are generated that ensure this, so only max, or states
+				// not in the "remain" set of an until)
+				if (yes.get(s)) {
+					strat.setUndefinedReason(s, UndefinedReason.SATISFIED);
+				} else if (no.get(s)) {
+					strat.setUndefinedReason(s, UndefinedReason.UNSATISFIABLE);
+				} else if (inf.get(s)) {
+					strat.setUndefinedReason(s, UndefinedReason.ARBITRARY);
+				}
+			}
+		}
+		return strat;
+	}
+
+	/**
+	 * Build a memoryless randomised strategy for some coalitions of a game from choices
+	 * computed for them, each a map from their (joint) actions, encoded as sets of action
+	 * indices (see {@link #jointActionForIndexes(CSG, BitSet)}), to probabilities.
+	 * For several coalitions, the strategy's decisions are correlated (a single distribution).
+	 * @param csg The game
+	 * @param choices For each state, the choice (null if none)
+	 * @param coalitions The coalitions that the choices are for
+	 */
+	public static <Value> MRStrategy<Value> buildMRStrategy(CSG<Value> csg, List<Map<BitSet, Value>> choices, List<BitSet> coalitions)
+	{
+		MRStrategy<Value> strat = new MRStrategy<>(csg);
+		strat.setPlayers(coalitions);
+		int n = csg.getNumStates();
+		for (int s = 0; s < n; s++) {
+			Map<BitSet, Value> probs = choices.get(s);
+			if (probs == null) {
+				continue;
+			}
+			// Add actions in a fixed order, by the indices of their actions
+			List<BitSet> acts = new ArrayList<>(probs.keySet());
+			acts.sort(CSGModelChecker::compareActionIndexes);
+			for (BitSet act : acts) {
+				strat.setActionProbability(s, jointActionForIndexes(csg, act), probs.get(act));
+			}
+		}
+		return strat;
+	}
+
+	/**
+	 * Compare two sets of action indices, ordering by the lowest index in which they differ:
+	 * the one containing it comes first.
+	 */
+	public static int compareActionIndexes(BitSet bs1, BitSet bs2)
+	{
+		BitSet diff = (BitSet) bs1.clone();
+		diff.xor(bs2);
+		int i = diff.nextSetBit(0);
+		return i < 0 ? 0 : (bs1.get(i) ? -1 : 1);
+	}
+
+	/**
+	 * Get a joint action from a set of action indices (1-indexed, as in {@link CSG#getIndexes()},
+	 * which also includes those of the players' idle actions): one position per player of the game,
+	 * with {@link strat.StrategyInfo#OTHER_PLAYER} for the players with no action in the set.
+	 */
+	public static JointAction jointActionForIndexes(CSG<?> csg, BitSet acts)
+	{
+		int numPlayers = csg.getNumPlayers();
+		int numActions = csg.getActions().size();
+		BitSet[] actionOwners = csg.getIndexes();
+		JointAction joint = new JointAction(numPlayers);
+		for (int p = 0; p < numPlayers; p++) {
+			joint.set(p, strat.StrategyInfo.OTHER_PLAYER);
+			if (actionOwners[p].intersects(acts)) {
+				for (int a = 1; a <= numActions; a++) {
+					if (actionOwners[p].get(a) && acts.get(a)) {
+						joint.set(p, csg.getActions().get(a - 1));
+					}
+				}
+			} else if (acts.get(csg.getIdleForPlayer(p))) {
+				joint.set(p, JointAction.IDLE_ACTION);
+			}
+		}
+		return joint;
 	}
 
 	/**
