@@ -522,6 +522,7 @@ class InducedModelBuilder<Value>
 	 * and return it.
 	 * @param statesList States list for the induced model (null if none)
 	 */
+	@SuppressWarnings("unchecked")
 	Model<Value> finish(List<State> statesList) throws PrismException
 	{
 		if (origStates != null && numStored < origStates.length) {
@@ -529,6 +530,10 @@ class InducedModelBuilder<Value>
 			if (memories != null) {
 				memories = Arrays.copyOf(memories, numStored);
 			}
+		}
+		// Add idle actions (concurrent games)
+		if (inducedModel instanceof CSGSimple) {
+			((CSGSimple<Value>) inducedModel).addIdleIndexes();
 		}
 		inducedModel.findDeadlocks(false);
 		if (statesList != null) {

@@ -150,6 +150,20 @@ public interface Strategy<Value> extends StrategyInfo<Value>
 		// No reason provided by default
 		return null;
 	}
+
+	/**
+	 * Optionally, for a strategy whose players are partitioned into several coalitions
+	 * (see {@link #coalitions()}), return the reason why the choice of the {@code c}th coalition
+	 * is undefined by the strategy in the state index s and where the current memory of the strategy
+	 * (if applicable) is m. This may differ between coalitions, e.g., in an equilibrium,
+	 * when one coalition's objective has been satisfied and another's cannot be.
+	 * Returns null if there is no reason. By default, this is {@link #whyUndefined(int, int)}.
+	 * Pass an arbitrary value (e.g. -1) for m if memory is not relevant.
+	 */
+	public default UndefinedReason whyUndefined(int s, int m, int c)
+	{
+		return whyUndefined(s, m);
+	}
 	
 	/**
 	 * Get a string representing the choice made by the strategy in the state index s

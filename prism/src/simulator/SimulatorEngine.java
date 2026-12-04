@@ -28,11 +28,11 @@ package simulator;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 import parser.State;
 import parser.Values;
@@ -49,6 +49,7 @@ import prism.*;
 import simulator.method.SimulationMethod;
 import simulator.sampler.Sampler;
 import strat.Strategy;
+import strat.StrategyExportOptions;
 import strat.StrategyGenerator;
 import strat.StrategyInfo.UndefinedReason;
 import strat.UndefinedChoicePolicy;
@@ -507,6 +508,8 @@ public class SimulatorEngine extends PrismComponent
 		int i = -1;
 		// Extract a choice from the strategy, if present
 		if (hasStrategyInfo() && isStrategyEnforced()) {
+			// Strategy decision has already been stored in the path
+			// Sample from it (might be randomised)
 			Object decision = path.getCurrentStrategyDecision();
 			Object act = stratGen.sampleChoiceAction(decision, rng);
 			// Undefined choice: resolve according to the policy
@@ -534,8 +537,16 @@ public class SimulatorEngine extends PrismComponent
 			}
 			// Choice made by another player (turn-based game): sample randomly, below
 			if (act != Strategy.UNDEFINED && act != Strategy.OTHER_PLAYER) {
+				// If a decision picks several choices (concurrent game, strategy for some players),
+				// randomly choose one of them
+				if (isStrategyPartial()) {
+					i = sampleChoiceIndexByStrategyAction(act);
+				}
+				// Otherwise, the choice should be unique
 				// (for FIRST, any choice with this action is fine, so ambiguity does not matter)
-				i = first ? getChoiceIndexByStrategyAction(act) : getChoiceIndexForStrategyAction(act);
+				else {
+					i = first ? getChoiceIndexByStrategyAction(act) : getChoiceIndexForStrategyAction(act);
+				}
 				if (i == -1) {
 					throw new PrismException("Action " + act + " requested by strategy is unavailable");
 				}
@@ -576,11 +587,53 @@ public class SimulatorEngine extends PrismComponent
 	{
 		int numChoices = modelGen.getNumChoices();
 		for (int i = 0; i < numChoices; i++) {
-			if (Objects.equals(getStrategyChoiceAction(i), act)) {
+			if (stratGen.isActionChosen(act, getStrategyChoiceAction(i))) {
 				return i;
 			}
 		}
 		return -1;
+	}
+
+	/**
+	 * Get the index of a choice in the current state, picked uniformly at random from those
+	 * with an action label picked by a strategy (see {@link #getChoiceIndexByStrategyAction(Object)}).
+	 * This is for strategies that leave several choices (e.g., for a game, those of other players).
+	 * Returns -1 if there is no such choice.
+	 * @param act The action picked by the strategy
+	 */
+	private int sampleChoiceIndexByStrategyAction(Object act) throws PrismException
+	{
+		BitSet choices = new BitSet();
+		int numChoices = modelGen.getNumChoices();
+		for (int j = 0; j < numChoices; j++) {
+			choices.set(j, stratGen.isActionChosen(act, getStrategyChoiceAction(j)));
+		}
+		if (choices.isEmpty()) {
+			return -1;
+		}
+		// Pick a random index k and get the kth choice from those left by the strategy
+		int k = rng.randomUnifInt(choices.cardinality());
+		int i = choices.nextSetBit(0);
+		for (int count = 0; count < k; count++) {
+			i = choices.nextSetBit(i + 1);
+		}
+		return i;
+	}
+
+	/**
+	 * For a concurrent game, does the current strategy only partially resolve nondeterminism,
+	 * i.e., is the model induced by it still nondeterministic (a strategy for some players)?
+	 * If so, a decision picks several choices (one for each action of the other players).
+	 * This is false for turn-based games, where the states of other players have no decision
+	 * ({@link Strategy#OTHER_PLAYER}), and a decision picks a single choice.
+	 */
+	private boolean isStrategyPartial()
+	{
+		if (!modelType.concurrent()) {
+			return false;
+		}
+		ModelType inducedModelType = stratGen.getInducedModelType(modelType, modelGen.getNumPlayers(), StrategyExportOptions.InducedModelMode.REDUCE);
+		return inducedModelType != null && inducedModelType.nondeterministic();
 	}
 
 	/**
@@ -593,7 +646,13 @@ public class SimulatorEngine extends PrismComponent
 	 */
 	protected Object getStrategyChoiceAction(int i) throws PrismException
 	{
-		return modelGen.getChoiceAction(i);
+		Object act = modelGen.getChoiceAction(i);
+		// For concurrent games, convert to a joint action, if needed
+		// (e.g., for models built from the modelling language, actions are action indices)
+		if (modelType.concurrent() && act instanceof int[]) {
+			act = new JointAction((int[]) act, modelGen.getActions());
+		}
+		return act;
 	}
 
 	/**
@@ -607,7 +666,7 @@ public class SimulatorEngine extends PrismComponent
 		List<Integer> matching = new ArrayList<>();
 		int numChoices = modelGen.getNumChoices();
 		for (int i = 0; i < numChoices; i++) {
-			if (Objects.equals(getStrategyChoiceAction(i), act)) {
+			if (stratGen.isActionChosen(act, getStrategyChoiceAction(i))) {
 				matching.add(i);
 			}
 		}
@@ -1533,7 +1592,7 @@ public class SimulatorEngine extends PrismComponent
 			int i = modelGen.getChoiceIndexOfTransition(index);
 			Object act = getStrategyChoiceAction(i);
 			// Ambiguous (several choices with this action) - assume enabled
-			if (stratGen.isActionChosen(decision, act) && isStrategyActionAmbiguous(act)) {
+			if (stratGen.isActionChosen(decision, act) && !isStrategyPartial() && isStrategyActionAmbiguous(stratGen.projectAction(act))) {
 				return true;
 			}
 			return stratGen.isActionChosen(decision, act);
@@ -1568,12 +1627,17 @@ public class SimulatorEngine extends PrismComponent
 			int i = modelGen.getChoiceIndexOfTransition(index);
 			Object act = getStrategyChoiceAction(i);
 			// Ambiguous (several choices with this action): show "?"
-			if (stratGen.isActionChosen(decision, act) && isStrategyActionAmbiguous(act)) {
+			if (stratGen.isActionChosen(decision, act) && !isStrategyPartial() && isStrategyActionAmbiguous(stratGen.projectAction(act))) {
 				return "?";
 			}
 			// Randomised strategy: show probability (or nothing, if the choice is not picked)
+			// (for concurrent games, also show the action of the strategy's players, which several choices share)
 			if (stratGen.isRandomised()) {
-				return stratGen.isActionChosen(decision, act) ? stratGen.getChoiceActionProbability(decision, act) + "" : "";
+				if (!stratGen.isActionChosen(decision, act)) {
+					return "";
+				}
+				Object prob = stratGen.getChoiceActionProbability(decision, act);
+				return modelType.concurrent() ? stratGen.projectAction(act) + " = " + prob : prob + "";
 			}
 			// Deterministic strategy: mark selected choice with an arrow ("->")
 			else {

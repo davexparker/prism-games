@@ -30,12 +30,14 @@ import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 import explicit.DistributionOver;
 import prism.Evaluator;
+import prism.JointAction;
 import prism.ModelType;
 import prism.PrismException;
 import prism.PrismNotSupportedException;
@@ -67,6 +69,17 @@ public interface StrategyInfo<Value>
 	/** Strategy classes in terms of memory used */
 	public enum Memory {
 		NONE, FINITE, INFINITE;
+	};
+	
+	/**
+	 * For a strategy whose players are partitioned into several coalitions (see {@link #coalitions()}),
+	 * whether the coalitions choose independently (e.g., a Nash equilibrium, where each coalition's
+	 * randomisation is separate, and a decision in a concurrent game is a {@link JointDecision})
+	 * or not (e.g., a correlated equilibrium, where a decision is a single distribution over
+	 * joint actions, which cannot be split into parts for each coalition).
+	 */
+	public enum Correlation {
+		INDEPENDENT, CORRELATED;
 	};
 	
 	/** Action returned when choice is undefined by strategy */
@@ -239,6 +252,15 @@ public interface StrategyInfo<Value>
 	}
 
 	/**
+	 * Do the coalitions of this strategy (see {@link #coalitions()}) choose independently,
+	 * or are their choices correlated? By default, they are independent.
+	 */
+	public default Correlation correlation()
+	{
+		return Correlation.INDEPENDENT;
+	}
+
+	/**
 	 * Get the coalitions of this strategy (see {@link #coalitions()}) whose union is
 	 * the given set of players, e.g. for taking part of the strategy (see
 	 * {@code Strategy.restrictTo(BitSet)}). Throws an exception if the set is empty, contains
@@ -281,6 +303,10 @@ public interface StrategyInfo<Value>
 	 * as returned by getChoiceAction().
 	 * Returns null if the choice is made by another player ({@link #OTHER_PLAYER}),
 	 * since the probabilities are then not determined by the strategy.
+	 * For a randomised decision, this is the probability of the element of its support
+	 * that picks the action, as determined by {@link #isActionChosen(Object, Object)}
+	 * (for a joint action in a concurrent game, there is at most one).
+	 * For a {@link JointDecision}, it is the product of the probabilities for each coalition.
 	 * @param decision The decision taken by the strategy
 	 * @param act The action to check
 	 */
@@ -290,10 +316,23 @@ public interface StrategyInfo<Value>
 		if (decision == OTHER_PLAYER) {
 			return null;
 		}
+		if (decision instanceof JointDecision) {
+			// Independent coalitions: product of their probabilities
+			Value prob = getEvaluator().one();
+			for (Object coalitionDecision : (JointDecision) decision) {
+				prob = getEvaluator().multiply(prob, getChoiceActionProbability(coalitionDecision, act));
+			}
+			return prob;
+		}
 		if (decision instanceof DistributionOver) {
-			return ((DistributionOver<Value,Object>) decision).getProbability(act);
+			for (Map.Entry<Object, Value> e : (DistributionOver<Value, Object>) decision) {
+				if (isActionChosen(e.getKey(), act)) {
+					return e.getValue();
+				}
+			}
+			return getEvaluator().zero();
 		} else {
-			return Objects.equals(act, decision) ? getEvaluator().one() : getEvaluator().zero();
+			return isActionChosen(decision, act) ? getEvaluator().one() : getEvaluator().zero();
 		}
 	}
 	
@@ -303,6 +342,11 @@ public interface StrategyInfo<Value>
 	 * as returned by getChoiceAction()?
 	 * For a randomised strategy: is the action chosen with positive probability?
 	 * If the choice is made by another player ({@link #OTHER_PLAYER}), any action can be chosen.
+	 * For a concurrent game, the decision is a joint action with one position per player
+	 * of the model (or a distribution over these), with {@link #OTHER_PLAYER} for the players
+	 * that this strategy does not decide for, and it picks a joint action (of the model)
+	 * if they match for all other positions. A {@link JointDecision} (one decision
+	 * per coalition) picks a joint action if each coalition's decision picks it.
 	 * @param decision The decision taken by the strategy
 	 * @param act The action to check
 	 */
@@ -312,10 +356,36 @@ public interface StrategyInfo<Value>
 		if (decision == OTHER_PLAYER) {
 			return true;
 		}
+		if (decision instanceof JointDecision) {
+			// Independent coalitions: each must pick it
+			for (Object coalitionDecision : (JointDecision) decision) {
+				if (!isActionChosen(coalitionDecision, act)) {
+					return false;
+				}
+			}
+			return true;
+		}
 		if (decision instanceof DistributionOver) {
-			// Randomised strategy: check positive probability
-			Value prob = ((DistributionOver<Value,Object>) decision).getProbability(act);
-			return getEvaluator().gt(prob, getEvaluator().zero());
+			// Randomised strategy: an element of the support with positive probability picks it
+			for (Map.Entry<Object, Value> e : (DistributionOver<Value, Object>) decision) {
+				if (getEvaluator().gt(e.getValue(), getEvaluator().zero()) && isActionChosen(e.getKey(), act)) {
+					return true;
+				}
+			}
+			return false;
+		} else if (decision instanceof JointAction) {
+			// Joint action (concurrent game): match each position, other than other players'
+			if (!(act instanceof JointAction) || ((JointAction) act).size() != ((JointAction) decision).size()) {
+				return false;
+			}
+			JointAction jointDecision = (JointAction) decision;
+			JointAction jointAct = (JointAction) act;
+			for (int p = 0; p < jointDecision.size(); p++) {
+				if (jointDecision.get(p) != OTHER_PLAYER && !Objects.equals(jointDecision.get(p), jointAct.get(p))) {
+					return false;
+				}
+			}
+			return true;
 		} else {
 			// Deterministic strategy: check equality (including nulls)
 			return Objects.equals(act, decision);
@@ -328,6 +398,8 @@ public interface StrategyInfo<Value>
 	 * as returned by getChoiceAction().
 	 * For a deterministic strategy, this returns the (unique) chosen action;
 	 * for a randomised strategy, an action is sampled according to the strategy's distribution.
+	 * For a {@link JointDecision}, a joint action is sampled for each coalition (independently),
+	 * and these are combined into one joint action.
 	 * Returns {@link StrategyInfo#UNDEFINED} if undefined.
 	 * @param decision The decision taken by the strategy
 	 * @param rng Random number generator
@@ -337,6 +409,27 @@ public interface StrategyInfo<Value>
 	{
 		if (decision == UNDEFINED) {
 			return decision;
+		}
+		if (decision instanceof JointDecision) {
+			// Independent coalitions: sample for each, then combine the positions they decide
+			JointAction joint = null;
+			for (Object coalitionDecision : (JointDecision) decision) {
+				Object sampled = sampleChoiceAction(coalitionDecision, rng);
+				if (!(sampled instanceof JointAction)) {
+					return UNDEFINED;
+				}
+				JointAction coalitionJoint = (JointAction) sampled;
+				if (joint == null) {
+					joint = new JointAction(coalitionJoint);
+				} else {
+					for (int p = 0; p < coalitionJoint.size(); p++) {
+						if (coalitionJoint.get(p) != OTHER_PLAYER) {
+							joint.set(p, coalitionJoint.get(p));
+						}
+					}
+				}
+			}
+			return joint == null ? UNDEFINED : joint;
 		}
 		if (decision instanceof DistributionOver) {
 			// Randomised strategy: sample from distribution
@@ -361,6 +454,18 @@ public interface StrategyInfo<Value>
 	 */
 	public default Object projectAction(Object act)
 	{
+		// Joint actions (concurrent games): keep the positions of the players of this strategy,
+		// with OTHER_PLAYER for the others, as in the strategy's decisions
+		if (act instanceof JointAction) {
+			JointAction joint = new JointAction((JointAction) act);
+			BitSet players = players();
+			for (int p = 0; p < joint.size(); p++) {
+				if (!players.get(p)) {
+					joint.set(p, OTHER_PLAYER);
+				}
+			}
+			return joint;
+		}
 		return act;
 	}
 
@@ -391,10 +496,68 @@ public interface StrategyInfo<Value>
 		if (decision == OTHER_PLAYER) {
 			return act;
 		}
+		// Joint actions (concurrent games)
+		if (act instanceof JointAction) {
+			return getInducedJointAction(decision, (JointAction) act, mode);
+		}
 		if (decision instanceof DistributionOver) {
 			return combineActionSupport(((DistributionOver<?, ?>) decision).getSupport());
 		} else {
 			return decision;
+		}
+	}
+
+	/**
+	 * Get the action label for a choice in the model induced by this strategy
+	 * for a joint action in a concurrent game (see {@link #getInducedChoiceAction}).
+	 * <ul>
+	 * <li> For "reduce" mode (where the players of this strategy are removed),
+	 * the joint action is projected onto the remaining players
+	 * (or, if there is only one, it is that player's action).
+	 * <li> For "restrict" mode (same model type, choices are removed),
+	 * the joint action is unchanged, except that, for a randomised decision,
+	 * each player's action is replaced by the combined actions of its support, e.g., "a_b"
+	 * (for a {@link JointDecision}, this is done for each coalition's decision).
+	 * </ul>
+	 * @param decision The decision taken by the strategy
+	 * @param act The joint action of the choice in the original model
+	 * @param mode Mode of induced model construction ("restrict" or "reduce")
+	 */
+	@SuppressWarnings("unchecked")
+	private Object getInducedJointAction(Object decision, JointAction act, InducedModelMode mode)
+	{
+		try {
+			if (mode == InducedModelMode.REDUCE) {
+				int numPlayersInduced = act.size() - numPlayers();
+				if (numPlayersInduced > 1) {
+					return act.projectComplement(players());
+				} else if (numPlayersInduced == 1) {
+					return act.get(players().nextClearBit(0));
+				} else {
+					// No players left (the induced model has no nondeterminism): unchanged
+					return act;
+				}
+			} else {
+				JointAction jointNew = new JointAction(act);
+				List<?> coalitionDecisions = decision instanceof JointDecision ? (JointDecision) decision : Collections.singletonList(decision);
+				for (Object coalitionDecision : coalitionDecisions) {
+					if (coalitionDecision instanceof DistributionOver) {
+						DistributionOver<?, JointAction> jointDecision = (DistributionOver<?, JointAction>) coalitionDecision;
+						for (int p = 0; p < act.size(); p++) {
+							// Combine the support, at player p's position (e.g., "a_b"), for player p's action
+							// (unless p is not decided by this decision)
+							int finalP = p;
+							Set<Object> actsP = jointDecision.getSupportMapped(j -> j.get(finalP));
+							if (!actsP.contains(OTHER_PLAYER)) {
+								jointNew.set(p, combineActionSupport(actsP));
+							}
+						}
+					}
+				}
+				return jointNew;
+			}
+		} catch (ClassCastException | IndexOutOfBoundsException e) {
+			throw new IllegalArgumentException("Error processing decision " + decision + " for action " + act, e);
 		}
 	}
 

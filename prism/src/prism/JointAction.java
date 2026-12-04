@@ -27,6 +27,7 @@
 package prism;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -77,6 +78,20 @@ public class JointAction extends ArrayList<Object>
 	{
 		// Shallow copy
 		super(joint);
+	}
+
+	/**
+	 * Create a new {@link JointAction} which projects this one onto the players NOT in {@code players}.
+	 * @param players Complement of set of players to be projected (0-indexed indices)
+	 */
+	public JointAction projectComplement(BitSet players)
+	{
+		JointAction sub = new JointAction(size() - players.cardinality());
+		int count = 0;
+		for (int p = players.nextClearBit(0); p >= 0 && p < size(); p = players.nextClearBit(p + 1)) {
+			sub.set(count++, get(p));
+		}
+		return sub;
 	}
 
 	@Override
