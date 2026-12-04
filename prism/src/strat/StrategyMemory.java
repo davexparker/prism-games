@@ -72,4 +72,16 @@ public interface StrategyMemory
 	{
 		return null;
 	}
+
+	/**
+	 * Get the reason, if the memory value determines one, why the choice of coalition {@code c}
+	 * does not matter once the memory is {@code m} (e.g., its objective has been satisfied),
+	 * or null if it does not. Coalitions are indexed as for the strategy that the memory is for.
+	 * This is only used where the strategy leaves the coalition's choice undefined.
+	 * By default, the reason for the whole strategy (see {@link #whyUndefined(int)}).
+	 */
+	public default UndefinedReason whyUndefined(int m, int c)
+	{
+		return whyUndefined(m);
+	}
 }

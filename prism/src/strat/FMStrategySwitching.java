@@ -27,6 +27,7 @@
 package strat;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -42,10 +43,15 @@ import prism.PrismNotSupportedException;
  * the memory ({@link StrategyMemory}) is updated as usual, and each memory value has a memoryless
  * strategy whose decisions are used while the memory has that value (or none, in which case
  * the decisions are undefined). For example, a strategy that follows one strategy until
- * it takes some choice, and then another one forever, has two memory values.
+ * it takes some choice, and then another one forever, has two memory values. Or, for
+ * an equilibrium of a concurrent game, the memory records which objectives are still open,
+ * and the strategy for each memory value is optimal for those objectives.
  * <br><br>
- * Where the strategy for a memory value leaves a choice undefined (or there is none),
- * the reason given is the memory's, if any (see {@link StrategyMemory#whyUndefined(int)}),
+ * The strategies for the memory values all decide for the same players, in the same coalitions,
+ * as this strategy. Its parts (see {@link #restrictTo(BitSet)}) switch between their parts.
+ * <br><br>
+ * Where the strategy for a memory value leaves a coalition's choice undefined (or there is none),
+ * the reason given is the memory's, if any (see {@link StrategyMemory#whyUndefined(int, int)}),
  * or else that of the strategy for the memory value.
  */
 public class FMStrategySwitching<Value> extends StrategyExplicit<Value>
@@ -54,6 +60,8 @@ public class FMStrategySwitching<Value> extends StrategyExplicit<Value>
 	protected StrategyMemory memory;
 	/** For each memory value, the (memoryless) strategy used, or null if decisions are undefined */
 	protected List<StrategyExplicit<Value>> strategies;
+	/** The coalitions when created, as indexed by the memory (see {@link StrategyMemory#whyUndefined(int, int)}), whatever part this is */
+	protected List<BitSet> memoryCoalitions;
 
 	/**
 	 * Create a strategy switching between (memoryless) strategies according to its memory.
@@ -63,7 +71,23 @@ public class FMStrategySwitching<Value> extends StrategyExplicit<Value>
 	 */
 	public FMStrategySwitching(NondetModel<Value> model, StrategyMemory memory, List<? extends StrategyExplicit<Value>> strategies)
 	{
+		this(model, null, memory, strategies);
+	}
+
+	/**
+	 * Create a strategy switching between (memoryless) strategies according to its memory,
+	 * deciding for some coalitions of players.
+	 * @param model The model
+	 * @param coalitions The coalitions that the strategy decides for (also those of the strategies), or null for the default
+	 * @param memory The memory
+	 * @param strategies For each memory value, the (memoryless) strategy used, or null if decisions are undefined
+	 */
+	public FMStrategySwitching(NondetModel<Value> model, List<BitSet> coalitions, StrategyMemory memory, List<? extends StrategyExplicit<Value>> strategies)
+	{
 		super(model);
+		if (coalitions != null) {
+			setPlayers(coalitions);
+		}
 		if (memory.size() < 1) {
 			throw new IllegalArgumentException("There should be at least one memory value");
 		}
@@ -77,9 +101,13 @@ public class FMStrategySwitching<Value> extends StrategyExplicit<Value>
 			if (strat != null && strat.getModel() != model) {
 				throw new IllegalArgumentException("Strategies switched between must be for the same model");
 			}
+			if (strat != null && !strat.coalitions().equals(coalitions())) {
+				throw new IllegalArgumentException("Strategies switched between must decide for the same coalitions");
+			}
 		}
 		this.memory = memory;
 		this.strategies = new ArrayList<>(strategies);
+		this.memoryCoalitions = coalitions();
 	}
 
 	/**
@@ -140,6 +168,13 @@ public class FMStrategySwitching<Value> extends StrategyExplicit<Value>
 	}
 
 	@Override
+	public Correlation correlation()
+	{
+		boolean correlated = strategies.stream().anyMatch(strat -> strat != null && strat.correlation() == Correlation.CORRELATED);
+		return correlated ? Correlation.CORRELATED : Correlation.INDEPENDENT;
+	}
+
+	@Override
 	public Object getChoiceAction(int s, int m)
 	{
 		// (memory not known: no decision)
@@ -157,18 +192,43 @@ public class FMStrategySwitching<Value> extends StrategyExplicit<Value>
 	@Override
 	public UndefinedReason whyUndefined(int s, int m)
 	{
+		return whyUndefinedCombined(s, m);
+	}
+
+	@Override
+	public UndefinedReason whyUndefined(int s, int m, int c)
+	{
 		if (m < 0) {
 			return UndefinedReason.UNKNOWN;
 		}
-		// Defined if the strategy for the memory value defines it
+		// Defined if the strategy for the memory value defines the coalition's choice
 		Strategy<Value> strat = strategies.get(m);
-		UndefinedReason whyStrat = strat == null ? UndefinedReason.UNKNOWN : strat.whyUndefined(s, -1);
+		UndefinedReason whyStrat = strat == null ? UndefinedReason.UNKNOWN : strat.whyUndefined(s, -1, c);
 		if (whyStrat == null) {
 			return null;
 		}
 		// Otherwise, the memory's reason, if any, or else the strategy's
-		UndefinedReason whyMemory = memory.whyUndefined(m);
+		UndefinedReason whyMemory = memory.whyUndefined(m, memoryCoalitions.indexOf(coalitions().get(c)));
 		return whyMemory != null ? whyMemory : whyStrat;
+	}
+
+	// Parts
+
+	@Override
+	public Strategy<Value> restrictTo(BitSet players) throws PrismException
+	{
+		List<BitSet> parts = coalitionsFor(players);
+		if (players.equals(players())) {
+			return this;
+		}
+		List<StrategyExplicit<Value>> partStrategies = new ArrayList<>();
+		for (StrategyExplicit<Value> strat : strategies) {
+			partStrategies.add(strat == null ? null : (StrategyExplicit<Value>) strat.restrictTo(players));
+		}
+		FMStrategySwitching<Value> part = (FMStrategySwitching<Value>) shallowCopy();
+		part.strategies = partStrategies;
+		part.setPlayers(parts);
+		return part;
 	}
 
 	// Induced models and export
