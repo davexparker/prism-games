@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.io.ByteArrayInputStream;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
 
@@ -25,8 +26,8 @@ import prism.PrismLangException;
 
 /**
  * Tests for the visitors used to check properties under a strategy:
- * {@link RemoveStrategyOptimisation}, {@link ReplaceNestedOperatorsByLabels}
- * and {@link ReplaceObservablesByLabels}.
+ * {@link RemoveStrategyOptimisation}, {@link RemoveStrategyCoalition},
+ * {@link ReplaceNestedOperatorsByLabels} and {@link ReplaceObservablesByLabels}.
  */
 public class StrategyPropertyVisitorsTest
 {
@@ -58,6 +59,40 @@ public class StrategyPropertyVisitorsTest
 	{
 		Expression expr = (Expression) parse(in).accept(new RemoveStrategyOptimisation(uncertain));
 		assertEquals(parse(out).toString(), expr.toString());
+	}
+
+	/** For a game with players p1, p2, p3 and a strategy for p2 */
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', value = {
+		"<<p2>> Pmax=? [ F \"goal\" ]   | false | false | <<>> Pmax=? [ F \"goal\" ]",
+		"<<p2>> Pmax=? [ F \"goal\" ]   | true  | false | Pmin=? [ F \"goal\" ]",
+		"<<p2>> P>=0.5 [ F \"goal\" ]   | true  | false | P>=0.5 [ F \"goal\" ]",
+		"<<p2>> Pmax=? [ F \"goal\" ]   | false | true  | <<p1,p3>> Pmin=? [ F \"goal\" ]",
+		"<<2>> R{\"r\"}min=? [ F \"goal\" ] | false | true  | <<p1,p3>> R{\"r\"}max=? [ F \"goal\" ]",
+		"<<p2>> P>=0.5 [ F \"goal\" ]   | false | true  | !(<<p1,p3>> P<0.5 [ F \"goal\" ])",
+		"<<p2>> P<0.5 [ F \"goal\" ]    | false | true  | !(<<p1,p3>> P>=0.5 [ F \"goal\" ])",
+	})
+	public void removeStrategyCoalition(String in, boolean inducedMDP, boolean complement, String out) throws PrismLangException, InterruptedException
+	{
+		BitSet stratPlayers = new BitSet();
+		stratPlayers.set(1);
+		List<String> playerNames = Arrays.asList("p1", "p2", "p3");
+		Expression expr = (Expression) parse(in).accept(new RemoveStrategyCoalition(stratPlayers, playerNames, inducedMDP, complement));
+		assertEquals(parse(out).toString(), expr.toString());
+	}
+
+	@Test
+	public void removeStrategyCoalitionUnsupported() throws PrismLangException, InterruptedException
+	{
+		BitSet stratPlayers = new BitSet();
+		stratPlayers.set(1);
+		List<String> playerNames = Arrays.asList("p1", "p2", "p3");
+		// Another coalition than the strategy's
+		Expression expr1 = parse("<<p1>> Pmax=? [ F \"goal\" ]");
+		assertThrows(PrismLangException.class, () -> expr1.accept(new RemoveStrategyCoalition(stratPlayers, playerNames, false, true)));
+		// A Boolean combination inside the quantifier, for the other players' coalition
+		Expression expr2 = parse("<<p2>> (P>0.5 [ F \"a\" ] & P>0.5 [ F \"b\" ])");
+		assertThrows(PrismLangException.class, () -> expr2.accept(new RemoveStrategyCoalition(stratPlayers, playerNames, false, true)));
 	}
 
 	@Test

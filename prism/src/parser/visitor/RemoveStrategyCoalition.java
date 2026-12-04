@@ -26,12 +26,14 @@
 
 package parser.visitor;
 
+import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
 
 import parser.ast.Coalition;
 import parser.ast.Expression;
 import parser.ast.ExpressionProb;
+import parser.ast.ExpressionQuant;
 import parser.ast.ExpressionReward;
 import parser.ast.ExpressionSS;
 import parser.ast.ExpressionStrategy;
@@ -48,6 +50,10 @@ import prism.PrismLangException;
  * if the induced model is still a game, or is removed if it is an MDP, in which case
  * min/max for C become max/min for the remaining player. Strategy quantifiers for a
  * coalition other than C are not supported.</li>
+ * <li>Alternatively (for concurrent games, where coalitions must be non-empty), {@code <<C>>}
+ * becomes the coalition of the other players, with min/max swapped, and a bound negated,
+ * e.g. {@code <<C>>P>=0.5 [F t]} becomes {@code !(<<D>>P<0.5 [F t])} for the others D.
+ * This is equivalent since, in the induced model, D are not opposed by any other players.</li>
  * <li>For STPGs, whose properties have no coalitions but give both players' optimisation,
  * e.g. {@code Rminmax=?} (player 1 minimises, player 2 maximises),
  * only the remaining player's part is kept, for the induced MDP.</li>
@@ -62,6 +68,8 @@ public class RemoveStrategyCoalition extends ASTTraverseModify
 	private List<String> playerNames;
 	/** Is the induced model an MDP (rather than a game)? */
 	private boolean inducedMDP;
+	/** For a game, replace {@code <<C>>} by the other players' coalition (rather than the empty one)? */
+	private boolean complementCoalition;
 	/** Are we inside a strategy quantifier {@code <<C>>} (that is being removed)? */
 	private boolean inCoalition = false;
 
@@ -73,9 +81,22 @@ public class RemoveStrategyCoalition extends ASTTraverseModify
 	 */
 	public RemoveStrategyCoalition(BitSet stratPlayers, List<String> playerNames, boolean inducedMDP)
 	{
+		this(stratPlayers, playerNames, inducedMDP, false);
+	}
+
+	/**
+	 * Constructor.
+	 * @param stratPlayers Players of the strategy (indices, from 0)
+	 * @param playerNames Names of the players of the original model
+	 * @param inducedMDP Is the induced model an MDP (rather than a game)?
+	 * @param complementCoalition For a game, replace {@code <<C>>} by the other players' coalition, rather than the empty one?
+	 */
+	public RemoveStrategyCoalition(BitSet stratPlayers, List<String> playerNames, boolean inducedMDP, boolean complementCoalition)
+	{
 		this.stratPlayers = stratPlayers;
 		this.playerNames = playerNames;
 		this.inducedMDP = inducedMDP;
+		this.complementCoalition = complementCoalition;
 	}
 
 	@Override
@@ -86,6 +107,9 @@ public class RemoveStrategyCoalition extends ASTTraverseModify
 		}
 		if (!isStrategyCoalition(e.getCoalition())) {
 			throw new PrismLangException("Coalition " + e.getCoalition() + " does not match the players of the strategy", e);
+		}
+		if (!inducedMDP && complementCoalition) {
+			return complementCoalition(e);
 		}
 		if (!inducedMDP) {
 			e.setCoalition(new Coalition());
@@ -118,6 +142,38 @@ public class RemoveStrategyCoalition extends ASTTraverseModify
 	public void visitPost(ExpressionSS e) throws PrismLangException
 	{
 		e.setRelOp(adaptRelOp(e.getRelOp()));
+	}
+
+	/**
+	 * Replace {@code <<C>>} by the other players' coalition, swapping min/max or negating a bound.
+	 */
+	private Expression complementCoalition(ExpressionStrategy e) throws PrismLangException
+	{
+		if (!(e.getOperand(0) instanceof ExpressionQuant)) {
+			throw new PrismLangException("Only strategy quantifiers <<C>> with a single P/R/S operator are supported here", e);
+		}
+		List<String> others = new ArrayList<>();
+		for (int p = 0; p < playerNames.size(); p++) {
+			if (!stratPlayers.get(p)) {
+				String name = playerNames.get(p);
+				if (name == null || name.isEmpty()) {
+					throw new PrismLangException("Players need names here", e);
+				}
+				others.add(name);
+			}
+		}
+		e.setCoalition(new Coalition(others));
+		ExpressionQuant quant = (ExpressionQuant) e.getOperand(0);
+		RelOp relOp = quant.getRelOp();
+		if (relOp.isMin() || relOp.isMax()) {
+			quant.setRelOp(relOp.negate(false));
+			return e;
+		}
+		if (relOp.isLowerBound() || relOp.isUpperBound()) {
+			quant.setRelOp(relOp.negate(false));
+			return Expression.Not(Expression.Parenth(e));
+		}
+		throw new PrismLangException("Operator " + relOp + " is not supported here", e);
 	}
 
 	/**

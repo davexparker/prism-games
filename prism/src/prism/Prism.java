@@ -4063,7 +4063,9 @@ public class Prism extends PrismComponent implements PrismSettingsListener
 				List<String> playerNames = ((PlayerInfoOwner) applied.getOriginalModel()).getPlayerNames();
 				boolean inducedMDP = !getModelType().multiplePlayers();
 				try {
-					expr = (Expression) expr.accept(new RemoveStrategyCoalition(applied.getStrategy().players(), playerNames, inducedMDP));
+					// (for a concurrent game, coalitions must be non-empty, so use the other players')
+					boolean complement = getModelType() == ModelType.CSG;
+					expr = (Expression) expr.accept(new RemoveStrategyCoalition(applied.getStrategy().players(), playerNames, inducedMDP, complement));
 				} catch (PrismLangException e) {
 					throw new PrismNotSupportedException("Can't check this property under the strategy: " + e.getMessage());
 				}
